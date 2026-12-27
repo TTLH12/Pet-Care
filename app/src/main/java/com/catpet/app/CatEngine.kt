@@ -26,7 +26,8 @@ enum class CatState {
     TAP_APP,
     ZOOMIES,
     TRIP_FALL,
-    ROLL_PLAY
+    ROLL_PLAY,
+    DANCE_MUSIC
 }
 
 data class CatParticle(
@@ -100,6 +101,17 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
     var rollBlend: Float = 0f
     var zoomiesBlend: Float = 0f
     var tapBlend: Float = 0f
+    var danceBlend: Float = 0f
+
+    // Tinh nang moi: lac lu theo nhac, pin/sac, thong bao moi, bong bong bieu cam
+    var isMusicPlaying: Boolean = false
+    var isCharging: Boolean = false
+    var isLowBattery: Boolean = false
+    var emotesEnabled: Boolean = true
+    var emoteText: String = ""
+    var emoteTimer: Float = 0f
+    private var musicNoteCooldown: Float = 0.6f
+    private var dancePhase: Float = 0f
 
     var squashX: Float = 1f
     var squashY: Float = 1f
@@ -208,9 +220,27 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         spawnSpark()
     }
 
+    fun showEmote(symbol: String, duration: Float = 2.4f) {
+        if (!emotesEnabled) return
+        emoteText = symbol
+        emoteTimer = duration
+    }
+
+    fun reactToNotification(target: PlatformLedge) {
+        if (state == CatState.HELD || state == CatState.FALL) return
+        activePlatform = target
+        val pad = min(marginX * 0.45f, target.width * 0.2f)
+        targetX = (target.left + target.width * 0.5f).coerceIn(marginX, max(marginX, worldW - marginX))
+        targetY = target.top.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+        hasExternalTarget = false
+        showEmote("!", 1.8f)
+        setState(CatState.TROT, 4.5f)
+    }
+
     fun petCat() {
         if (state == CatState.HELD || state == CatState.FALL) return
         setState(CatState.PURR, 2.2f)
+        showEmote("❤", 2.0f)
         spawnHeart()
     }
 
@@ -338,6 +368,17 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         val dt = rawDt.coerceIn(0.001f, 0.05f)
         totalTime += dt
         breathePhase += dt * (if (state == CatState.NAP) 1.35f else 2.2f)
+        if (emoteTimer > 0f) {
+            emoteTimer -= dt
+            if (emoteTimer <= 0f) emoteText = ""
+        }
+
+        // Tu dong chuyen qua lac lu theo nhac khi phat nhac (neu meo dang ranh)
+        if (isMusicPlaying && state in listOf(CatState.IDLE_STAND, CatState.SIT, CatState.PURR)) {
+            setState(CatState.DANCE_MUSIC, 2.8f)
+        } else if (!isMusicPlaying && state == CatState.DANCE_MUSIC) {
+            setState(CatState.SIT, 1.8f)
+        }
 
         // Cap nhat cuon len vang neu bat
         if (yarnEnabled && yarn.active) updateYarn(dt)
@@ -548,6 +589,22 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
                     setState(CatState.SIT, 1.8f)
                 }
             }
+            CatState.DANCE_MUSIC -> {
+                dancePhase += dt * 7.8f
+                lookX = damp(lookX, sin(dancePhase * 0.5f) * 0.65f, 9f, dt)
+                lookY = damp(lookY, abs(sin(dancePhase)) * 0.25f - 0.1f, 8f, dt)
+                targetYaw = sin(dancePhase * 0.5f) * 0.35f
+                musicNoteCooldown -= dt
+                if (musicNoteCooldown <= 0f) {
+                    musicNoteCooldown = 0.85f
+                    showEmote("♪", 1.1f)
+                }
+                if (!isMusicPlaying && stateTimer <= 0f) {
+                    setState(CatState.SIT, 1.8f)
+                } else if (isMusicPlaying && stateTimer <= 0f) {
+                    stateTimer = 2.5f
+                }
+            }
             CatState.PLAY_SWAT -> {
                 swatPhase += dt * 11f
                 lookX = damp(lookX, sin(totalTime * 6f) * 0.3f, 8f, dt)
@@ -700,11 +757,12 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
             CatState.HELD -> holdSwing * 0.28f
             CatState.ROLL_PLAY -> sin(totalTime * 4.8f) * 0.24f
             CatState.TRIP_FALL -> tripDir * 0.18f + sin(totalTime * 16f) * 0.06f
+            CatState.DANCE_MUSIC -> sin(dancePhase) * 0.24f
             else -> 0f
         }
         headTilt = damp(headTilt, desiredTilt, 6f, dt)
 
-        sitBlend = damp(sitBlend, if (state == CatState.SIT || state == CatState.GROOM || state == CatState.PLAY_SWAT || state == CatState.PURR || state == CatState.TAP_APP) 1f else 0f, 6.2f, dt)
+        sitBlend = damp(sitBlend, if (state == CatState.SIT || state == CatState.GROOM || state == CatState.PLAY_SWAT || state == CatState.PURR || state == CatState.TAP_APP || state == CatState.DANCE_MUSIC) 1f else 0f, 6.2f, dt)
         napBlend = damp(napBlend, if (state == CatState.NAP) 1f else 0f, 4.0f, dt)
         stretchBlend = damp(stretchBlend, if (state == CatState.STRETCH) 1f else 0f, 4.5f, dt)
         groomBlend = damp(groomBlend, if (state == CatState.GROOM) 1f else 0f, 6.5f, dt)
@@ -716,6 +774,7 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         rollBlend = damp(rollBlend, if (state == CatState.ROLL_PLAY) 1f else 0f, 6.0f, dt)
         zoomiesBlend = damp(zoomiesBlend, if (state == CatState.ZOOMIES) 1f else 0f, 7.0f, dt)
         tapBlend = damp(tapBlend, if (state == CatState.TAP_APP) 1f else 0f, 8.5f, dt)
+        danceBlend = damp(danceBlend, if (state == CatState.DANCE_MUSIC) 1f else 0f, 8.0f, dt)
 
         val targetArch = when (state) {
             CatState.STARTLED -> 0.85f

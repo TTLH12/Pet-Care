@@ -49,6 +49,9 @@ class CatPreviewView @JvmOverloads constructor(
         val density = resources.displayMetrics.density
         renderer.eyeColor = CatPrefs.getEyeColor(context)
         renderer.bodyColor = CatPrefs.getCatColor(context)
+        renderer.accessory = CatPrefs.getAccessory(context)
+        renderer.species = CatPrefs.getSpecies(context)
+        engine.emotesEnabled = CatPrefs.isEmotesEnabled(context)
         engine.speedMultiplier = CatPrefs.getSpeed(context)
         engine.configureBounds(width.coerceAtLeast(300).toFloat(), height.coerceAtLeast(220).toFloat(), density, CatPrefs.getScale(context) * 1.15f)
         engine.forceCenterForPreview()

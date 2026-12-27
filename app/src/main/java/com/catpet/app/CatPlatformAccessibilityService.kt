@@ -151,6 +151,9 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         val dm = resources.displayMetrics
         lockRenderer.eyeColor = CatPrefs.getEyeColor(this)
         lockRenderer.bodyColor = CatPrefs.getCatColor(this)
+        lockRenderer.accessory = CatPrefs.getAccessory(this)
+        lockRenderer.species = CatPrefs.getSpecies(this)
+        lockEngine.emotesEnabled = CatPrefs.isEmotesEnabled(this)
         lockEngine.speedMultiplier = CatPrefs.getSpeed(this)
         lockEngine.allowRoamingY = true
         lockEngine.yarnEnabled = false

@@ -30,8 +30,34 @@ object CatPrefs {
     const val KEY_PLATFORM_CLIMB = "platform_climb"
     const val KEY_LOCK_PEEK = "lock_peek_enabled"
     const val KEY_LOCK_PEEK_FAST = "lock_peek_fast"
+    const val KEY_CARE_ENABLED = "care_enabled"
+    const val KEY_REMINDER_ENABLED = "reminder_enabled"
+    const val KEY_BATTERY_SYNC = "battery_sync"
+    const val KEY_MUSIC_DANCE = "music_dance"
+    const val KEY_NOTIF_REACT = "notif_react"
+    const val KEY_EMOTES = "show_emotes"
+    const val KEY_AUTO_UPDATE = "auto_update"
+    const val KEY_ACCESSORY = "cat_accessory"
+    const val KEY_SPECIES = "pet_species"
+    const val KEY_HUNGER = "pet_hunger"
+    const val KEY_HAPPINESS = "pet_happiness"
+    const val KEY_ENERGY = "pet_energy"
+    const val KEY_CARE_DAYS = "pet_care_days"
+    const val KEY_LAST_DAY = "pet_last_day"
+    const val KEY_LAST_STAT_MS = "pet_last_stat_ms"
 
     const val CUSTOM_BG_FILENAME = "custom_wallpaper.jpg"
+
+    const val ACC_NONE = "none"
+    const val ACC_BEANIE = "beanie"
+    const val ACC_BOW = "bow"
+    const val ACC_SUNGLASSES = "sunglasses"
+    const val ACC_DIAMOND = "diamond"
+    const val ACC_COLLAR = "collar"
+
+    const val SPECIES_CAT = "cat"
+    const val SPECIES_DOG = "dog"
+    const val SPECIES_BUNNY = "bunny"
 
     val COLOR_GOLD = Color.parseColor("#FFD43B")
     val COLOR_MINT = Color.parseColor("#63E6BE")
@@ -133,5 +159,69 @@ object CatPrefs {
 
     fun setLockPeekFast(context: Context, fast: Boolean) {
         prefs(context).edit().putBoolean(KEY_LOCK_PEEK_FAST, fast).apply()
+    }
+
+    fun isCareEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_CARE_ENABLED, true)
+    fun setCareEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_CARE_ENABLED, v).apply() }
+
+    fun isReminderEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_REMINDER_ENABLED, false)
+    fun setReminderEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_REMINDER_ENABLED, v).apply() }
+
+    fun isBatterySyncEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_BATTERY_SYNC, true)
+    fun setBatterySyncEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_BATTERY_SYNC, v).apply() }
+
+    fun isMusicDanceEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_MUSIC_DANCE, true)
+    fun setMusicDanceEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_MUSIC_DANCE, v).apply() }
+
+    fun isNotifReactEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_NOTIF_REACT, true)
+    fun setNotifReactEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_NOTIF_REACT, v).apply() }
+
+    fun isEmotesEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_EMOTES, true)
+    fun setEmotesEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_EMOTES, v).apply() }
+
+    fun isAutoUpdateEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO_UPDATE, false)
+    fun setAutoUpdateEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_AUTO_UPDATE, v).apply() }
+
+    fun getAccessory(context: Context): String = prefs(context).getString(KEY_ACCESSORY, ACC_NONE) ?: ACC_NONE
+    fun setAccessory(context: Context, acc: String) { prefs(context).edit().putString(KEY_ACCESSORY, acc).apply() }
+
+    fun getSpecies(context: Context): String = prefs(context).getString(KEY_SPECIES, SPECIES_CAT) ?: SPECIES_CAT
+    fun setSpecies(context: Context, species: String) { prefs(context).edit().putString(KEY_SPECIES, species).apply() }
+
+    fun getHunger(context: Context): Int = prefs(context).getInt(KEY_HUNGER, 85).coerceIn(0, 100)
+    fun getHappiness(context: Context): Int = prefs(context).getInt(KEY_HAPPINESS, 90).coerceIn(0, 100)
+    fun getEnergy(context: Context): Int = prefs(context).getInt(KEY_ENERGY, 90).coerceIn(0, 100)
+    fun getCareDays(context: Context): Int = prefs(context).getInt(KEY_CARE_DAYS, 1).coerceAtLeast(1)
+
+    fun saveStats(context: Context, hunger: Int, happiness: Int, energy: Int) {
+        val sp = prefs(context)
+        val cal = java.util.Calendar.getInstance()
+        val today = cal.get(java.util.Calendar.YEAR) * 1000 + cal.get(java.util.Calendar.DAY_OF_YEAR)
+        val lastDay = sp.getInt(KEY_LAST_DAY, today)
+        val days = if (today > lastDay) getCareDays(context) + 1 else getCareDays(context)
+        sp.edit()
+            .putInt(KEY_HUNGER, hunger.coerceIn(0, 100))
+            .putInt(KEY_HAPPINESS, happiness.coerceIn(0, 100))
+            .putInt(KEY_ENERGY, energy.coerceIn(0, 100))
+            .putInt(KEY_CARE_DAYS, days)
+            .putInt(KEY_LAST_DAY, today)
+            .putLong(KEY_LAST_STAT_MS, System.currentTimeMillis())
+            .apply()
+    }
+
+    fun decayStatsIfNeeded(context: Context) {
+        if (!isCareEnabled(context)) return
+        val sp = prefs(context)
+        val now = System.currentTimeMillis()
+        val last = sp.getLong(KEY_LAST_STAT_MS, 0L)
+        if (last <= 0L) {
+            sp.edit().putLong(KEY_LAST_STAT_MS, now).apply()
+            return
+        }
+        val elapsedMin = ((now - last) / 60_000L).toInt()
+        if (elapsedMin >= 15) {
+            val steps = (elapsedMin / 15).coerceAtMost(8)
+            saveStats(context, getHunger(context) - steps * 3, getHappiness(context) - steps * 2, getEnergy(context) - steps * 2)
+        }
     }
 }

@@ -37,6 +37,9 @@ class CatCanvasRenderer {
         style = Paint.Style.FILL
     }
 
+    var accessory: String = CatPrefs.ACC_NONE
+    var species: String = CatPrefs.SPECIES_CAT
+
     var bodyColor: Int = Color.parseColor("#131318")
         set(value) {
             field = value
@@ -139,6 +142,7 @@ class CatCanvasRenderer {
         val breathe = sin(engine.breathePhase) * (if (nap > 0.5f) 1.5f else 0.9f)
 
         val trotBounce = if (engine.gaitAmp > 0.05f) abs(sin(engine.gaitPhase)) * (3.1f + zoom * 1.4f) * engine.gaitAmp else 0f
+        val danceBob = if (engine.danceBlend > 0.05f) abs(sin(engine.totalTime * 7.8f)) * 4.2f * engine.danceBlend else 0f
 
         // Hong & nguc (dang gon, day dan can doi - khong qua dai hay qua map!)
         var hipX = CatEngine.lerp(-10.8f * yaw, -4.8f * yaw, sit) * (1f - held)
@@ -156,7 +160,7 @@ class CatCanvasRenderer {
         chestX += zoom * (facingSign * 4.2f)
         chestX += trip * (facingSign * 5.2f)
 
-        var chestY = CatEngine.lerp(-25.8f - trotBounce * 0.8f, -32.2f, sit) + breathe * 0.45f
+        var chestY = CatEngine.lerp(-25.8f - trotBounce * 0.8f, -32.2f, sit) + breathe * 0.45f - danceBob * 0.7f
         chestY = CatEngine.lerp(chestY, -33.2f, held)
         chestY = CatEngine.lerp(chestY, -12.0f + breathe * 0.65f, nap)
         chestY = CatEngine.lerp(chestY, -14.8f, stretch)
@@ -172,7 +176,7 @@ class CatCanvasRenderer {
         var headX = chestX + engine.headYaw * 6.0f * (1f - held * 0.6f) + nap * facingSign * 4.2f + stretch * facingSign * 3.2f
         headX += trip * facingSign * 6.5f
         headX += roll * sin(engine.totalTime * 4.2f) * 3.2f
-        var headY = (chestY - 17.8f) - trotBounce * 0.3f + breathe * 0.35f
+        var headY = (chestY - 17.8f) - trotBounce * 0.3f + breathe * 0.35f - danceBob * 0.55f
         headY = CatEngine.lerp(headY, -47.8f, held)
         headY = CatEngine.lerp(headY, -19.2f + breathe * 0.45f, nap)
         headY = CatEngine.lerp(headY, -24.5f, stretch)
@@ -248,8 +252,12 @@ class CatCanvasRenderer {
         // ---------- PASS 3: DOI MAT 3D & BIEU CAM ----------
         drawEyes(canvas, engine, headX, headY)
 
-        // ---------- PASS 4: HAT ZZZ / TIM / SPARK ----------
+        // ---------- PASS 3.5: PHU KIEN & TAI NGHE KHI PHAT NHAC ----------
+        drawAccessories(canvas, engine, headX, headY, chestX, chestY)
+
+        // ---------- PASS 4: HAT ZZZ / TIM / SPARK + BONG BONG BIEU CAM ----------
         drawParticles(canvas, engine)
+        drawEmoteBubble(canvas, engine, headX, headY)
 
         canvas.restore()
     }
@@ -384,15 +392,28 @@ class CatCanvasRenderer {
     private fun drawEar(canvas: Canvas, cx: Float, cy: Float, angleDeg: Float, paint: Paint, isLeft: Boolean) {
         canvas.save()
         canvas.translate(cx, cy)
-        canvas.rotate(angleDeg)
-        // Lat truc X sach se de tai trai/phai doi xung hoan hao, khong bi xoan path
-        if (isLeft) canvas.scale(-1f, 1f)
-        earPath.reset()
-        earPath.moveTo(-6.4f, 4.5f)
-        earPath.quadTo(-4.8f, -10.5f, 0.8f, -14.2f)
-        earPath.quadTo(5.6f, -10.0f, 6.4f, 4.5f)
-        earPath.close()
-        canvas.drawPath(earPath, paint)
+        when (species) {
+            CatPrefs.SPECIES_BUNNY -> {
+                canvas.rotate(angleDeg * 0.55f)
+                tmpRect.set(-4.8f, -24.5f, 4.8f, 3.8f)
+                canvas.drawOval(tmpRect, paint)
+            }
+            CatPrefs.SPECIES_DOG -> {
+                canvas.rotate(if (isLeft) -38f else 38f)
+                tmpRect.set(-5.8f, -2.5f, 5.8f, 15.5f)
+                canvas.drawOval(tmpRect, paint)
+            }
+            else -> {
+                canvas.rotate(angleDeg)
+                if (isLeft) canvas.scale(-1f, 1f)
+                earPath.reset()
+                earPath.moveTo(-6.4f, 4.5f)
+                earPath.quadTo(-4.8f, -10.5f, 0.8f, -14.2f)
+                earPath.quadTo(5.6f, -10.0f, 6.4f, 4.5f)
+                earPath.close()
+                canvas.drawPath(earPath, paint)
+            }
+        }
         canvas.restore()
     }
 
@@ -580,17 +601,125 @@ class CatCanvasRenderer {
     }
 
     private fun drawEarInner(canvas: Canvas, cx: Float, cy: Float, angleDeg: Float, isLeft: Boolean) {
+        if (species == CatPrefs.SPECIES_DOG) return
         canvas.save()
         canvas.translate(cx, cy)
-        canvas.rotate(angleDeg)
-        if (isLeft) canvas.scale(-1f, 1f)
-        earPath.reset()
-        earPath.moveTo(-3.4f, 2.8f)
-        earPath.quadTo(-2.4f, -6.5f, 0.5f, -9.0f)
-        earPath.quadTo(3.2f, -6.2f, 3.4f, 2.8f)
-        earPath.close()
-        canvas.drawPath(earPath, earInnerPaint)
+        if (species == CatPrefs.SPECIES_BUNNY) {
+            canvas.rotate(angleDeg * 0.55f)
+            tmpRect.set(-2.3f, -20.5f, 2.3f, 0.5f)
+            canvas.drawOval(tmpRect, earInnerPaint)
+        } else {
+            canvas.rotate(angleDeg)
+            if (isLeft) canvas.scale(-1f, 1f)
+            earPath.reset()
+            earPath.moveTo(-3.4f, 2.8f)
+            earPath.quadTo(-2.4f, -6.5f, 0.5f, -9.0f)
+            earPath.quadTo(3.2f, -6.2f, 3.4f, 2.8f)
+            earPath.close()
+            canvas.drawPath(earPath, earInnerPaint)
+        }
         canvas.restore()
+    }
+
+    private fun drawAccessories(
+        canvas: Canvas,
+        engine: CatEngine,
+        headX: Float, headY: Float,
+        chestX: Float, chestY: Float
+    ) {
+        detailPaint.alpha = 255
+        detailPaint.style = Paint.Style.FILL
+
+        // Vong co do + chuong vang
+        if (accessory == CatPrefs.ACC_COLLAR) {
+            detailPaint.color = Color.parseColor("#E03131")
+            tmpRect.set(chestX - 11.5f, chestY - 12.2f, chestX + 11.5f, chestY - 7.8f)
+            canvas.drawRoundRect(tmpRect, 2.5f, 2.5f, detailPaint)
+            detailPaint.color = Color.parseColor("#FFD43B")
+            canvas.drawCircle(chestX + engine.headYaw * 3.5f, chestY - 7.6f, 3.1f, detailPaint)
+        }
+
+        canvas.save()
+        canvas.translate(headX, headY)
+        canvas.rotate(Math.toDegrees(engine.headTilt.toDouble()).toFloat())
+
+        when (accessory) {
+            CatPrefs.ACC_BEANIE -> {
+                detailPaint.color = Color.parseColor("#E8590C")
+                tmpRect.set(-15.5f, -21.5f, 15.5f, -7.2f)
+                canvas.drawOval(tmpRect, detailPaint)
+                detailPaint.color = Color.parseColor("#FFF4E6")
+                tmpRect.set(-16.5f, -12.0f, 16.5f, -6.8f)
+                canvas.drawRoundRect(tmpRect, 2.6f, 2.6f, detailPaint)
+                canvas.drawCircle(0f, -23.0f, 3.4f, detailPaint)
+            }
+            CatPrefs.ACC_BOW -> {
+                detailPaint.color = Color.parseColor("#FF6B9A")
+                val bx = -10.5f
+                val by = -14.2f
+                canvas.drawOval(bx - 6.8f, by - 3.8f, bx - 0.5f, by + 3.8f, detailPaint)
+                canvas.drawOval(bx + 0.5f, by - 3.8f, bx + 6.8f, by + 3.8f, detailPaint)
+                detailPaint.color = Color.parseColor("#FFD6E4")
+                canvas.drawCircle(bx, by, 2.1f, detailPaint)
+            }
+            CatPrefs.ACC_SUNGLASSES -> {
+                detailPaint.color = Color.parseColor("#181920")
+                val gx = engine.headYaw * 5.0f
+                val gy = 0.6f + engine.headPitch * 3.6f
+                tmpRect.set(gx - 13.5f, gy - 3.8f, gx - 1.5f, gy + 4.4f)
+                canvas.drawRoundRect(tmpRect, 2.2f, 2.2f, detailPaint)
+                tmpRect.set(gx + 1.5f, gy - 3.8f, gx + 13.5f, gy + 4.4f)
+                canvas.drawRoundRect(tmpRect, 2.2f, 2.2f, detailPaint)
+                detailPaint.style = Paint.Style.STROKE
+                detailPaint.strokeWidth = 2.0f
+                canvas.drawLine(gx - 2.0f, gy - 1.0f, gx + 2.0f, gy - 1.0f, detailPaint)
+                detailPaint.style = Paint.Style.FILL
+            }
+            CatPrefs.ACC_DIAMOND -> {
+                // Mu kim cuong Minecraft de thuong!
+                detailPaint.color = Color.parseColor("#22B8CF")
+                tmpRect.set(-16.5f, -20.0f, 16.5f, -8.5f)
+                canvas.drawRoundRect(tmpRect, 2.0f, 2.0f, detailPaint)
+                detailPaint.color = Color.parseColor("#66D9E8")
+                tmpRect.set(-13.5f, -18.5f, -4.0f, -11.0f)
+                canvas.drawRect(tmpRect, detailPaint)
+                detailPaint.color = Color.parseColor("#0B7285")
+                tmpRect.set(-17.2f, -11.5f, 17.2f, -8.2f)
+                canvas.drawRect(tmpRect, detailPaint)
+            }
+        }
+
+        // Tai nghe nho tu dong hien khi meo dang lac lu theo nhac!
+        if (engine.isMusicPlaying && engine.danceBlend > 0.25f) {
+            detailPaint.style = Paint.Style.STROKE
+            detailPaint.color = Color.parseColor("#63E6BE")
+            detailPaint.strokeWidth = 2.4f
+            canvas.drawArc(-19.5f, -18.5f, 19.5f, 15.5f, 195f, 150f, false, detailPaint)
+            detailPaint.style = Paint.Style.FILL
+            detailPaint.color = Color.parseColor("#1D202A")
+            tmpRect.set(-22.2f, -5.0f, -16.2f, 6.2f)
+            canvas.drawRoundRect(tmpRect, 2.8f, 2.8f, detailPaint)
+            tmpRect.set(16.2f, -5.0f, 22.2f, 6.2f)
+            canvas.drawRoundRect(tmpRect, 2.8f, 2.8f, detailPaint)
+        }
+
+        canvas.restore()
+    }
+
+    private fun drawEmoteBubble(canvas: Canvas, engine: CatEngine, headX: Float, headY: Float) {
+        if (!engine.emotesEnabled || engine.emoteTimer <= 0f || engine.emoteText.isEmpty()) return
+        val alpha = (engine.emoteTimer.coerceAtMost(0.6f) / 0.6f * 245).toInt().coerceIn(0, 245)
+        val bob = sin(engine.totalTime * 6f) * 2.0f
+        val bx = headX + 16f
+        val by = headY - 24f + bob
+        detailPaint.style = Paint.Style.FILL
+        detailPaint.color = Color.argb(alpha, 255, 255, 255)
+        canvas.drawCircle(bx, by, 9.2f, detailPaint)
+        particlePaint.color = Color.argb(alpha, 30, 32, 42)
+        particlePaint.textSize = 10.5f
+        particlePaint.textAlign = Paint.Align.CENTER
+        canvas.drawText(engine.emoteText, bx, by + 3.8f, particlePaint)
+        particlePaint.textAlign = Paint.Align.LEFT
     }
 
     private fun drawEyes(canvas: Canvas, engine: CatEngine, headX: Float, headY: Float) {

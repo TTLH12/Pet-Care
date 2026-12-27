@@ -51,6 +51,13 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
 
     private val engine = CatEngine()
     private val renderer = CatCanvasRenderer()
+    private var musicMonitor: MusicMonitor? = null
+    private var isCharging = false
+    private var batteryPct = 100
+    private var lastReminderMs = SystemClock.uptimeMillis()
+    private var lastNotifCount = 0
+    private var lastMusicCheckMs = 0L
+    private var lastCareTickMs = 0L
 
     private var overlayView: OverlayCatView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -90,6 +97,14 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
+                Intent.ACTION_BATTERY_CHANGED -> {
+                    val level = intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+                    val scale = intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
+                    if (level >= 0) batteryPct = level * 100 / scale
+                    val status = intent.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, -1)
+                    isCharging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+                        status == android.os.BatteryManager.BATTERY_STATUS_FULL
+                }
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenOn = false
                     Choreographer.getInstance().removeFrameCallback(this@CatOverlayService)
@@ -109,6 +124,9 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         when (key) {
             CatPrefs.KEY_EYE_COLOR -> renderer.eyeColor = CatPrefs.getEyeColor(this)
             CatPrefs.KEY_CAT_COLOR -> renderer.bodyColor = CatPrefs.getCatColor(this)
+            CatPrefs.KEY_ACCESSORY -> renderer.accessory = CatPrefs.getAccessory(this)
+            CatPrefs.KEY_SPECIES -> renderer.species = CatPrefs.getSpecies(this)
+            CatPrefs.KEY_EMOTES -> engine.emotesEnabled = CatPrefs.isEmotesEnabled(this)
             CatPrefs.KEY_SPEED -> engine.speedMultiplier = CatPrefs.getSpeed(this)
             CatPrefs.KEY_SIZE, CatPrefs.KEY_INTERACTIVE -> rebuildOverlayWindow()
         }
@@ -128,6 +146,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_BATTERY_CHANGED)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -146,8 +165,12 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         CatPrefs.setOverlayRunning(this, true)
         renderer.eyeColor = CatPrefs.getEyeColor(this)
         renderer.bodyColor = CatPrefs.getCatColor(this)
+        renderer.accessory = CatPrefs.getAccessory(this)
+        renderer.species = CatPrefs.getSpecies(this)
+        engine.emotesEnabled = CatPrefs.isEmotesEnabled(this)
         engine.speedMultiplier = CatPrefs.getSpeed(this)
         engine.yarnEnabled = false
+        musicMonitor = MusicMonitor(this).also { it.start() }
         rebuildOverlayWindow()
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -282,6 +305,50 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         val dt = if (lastFrameNs == 0L) 0.016f else (frameTimeNanos - lastFrameNs) / 1_000_000_000f
         lastFrameNs = frameTimeNanos
 
+        val nowUp = SystemClock.uptimeMillis()
+        // Kiem tra nhac dang phat (ho tro MOI app nhac: Mochy, NCT Flow, Spotify, YouTube...) moi 0.8s
+        if (nowUp - lastMusicCheckMs > 800L) {
+            lastMusicCheckMs = nowUp
+            val musicOn = CatPrefs.isMusicDanceEnabled(this) && (musicMonitor?.checkNow() == true)
+            engine.isMusicPlaying = musicOn
+        }
+
+        // Dong bo pin & sac
+        if (CatPrefs.isBatterySyncEnabled(this)) {
+            engine.isCharging = isCharging
+            engine.isLowBattery = !isCharging && batteryPct <= 20
+            if (isCharging && nowUp - lastCareTickMs > 25_000L) {
+                engine.showEmote("⚡", 1.8f)
+            } else if (!isCharging && batteryPct <= 20 && nowUp - lastCareTickMs > 25_000L) {
+                engine.showEmote("z", 2.0f)
+            }
+        } else {
+            engine.isCharging = false
+            engine.isLowBattery = false
+        }
+
+        // Phan ung khi co thanh thong bao moi xuat hien
+        val curNotifs = if (CatPrefs.isNotifReactEnabled(this)) PlatformStore.ledges.count { it.isNotification } else 0
+        if (CatPrefs.isNotifReactEnabled(this) && curNotifs > lastNotifCount) {
+            PlatformStore.ledges.firstOrNull { it.isNotification }?.let { engine.reactToNotification(it) }
+        }
+        lastNotifCount = curNotifs
+
+        // Nhac uong nuoc / nghi mat moi 45 phut (neu bat)
+        if (CatPrefs.isReminderEnabled(this) && nowUp - lastReminderMs > 45 * 60_000L) {
+            lastReminderMs = nowUp
+            engine.showEmote("💧", 4.0f)
+        }
+
+        // Cap nhat chi so cham soc thu cung moi 30s
+        if (nowUp - lastCareTickMs > 30_000L) {
+            lastCareTickMs = nowUp
+            CatPrefs.decayStatsIfNeeded(this)
+            if (CatPrefs.isCareEnabled(this) && CatPrefs.getHunger(this) < 35) {
+                engine.showEmote("🐟", 2.6f)
+            }
+        }
+
         engine.platforms = if (CatPrefs.isPlatformClimbEnabled(this)) PlatformStore.ledges else emptyList()
         // Tu dong ne ban phim khi nguoi dung dang go + tam bat xuyen cham 100% khi ban phim mo!
         val defaultBottom = (resources.displayMetrics.density * 62f).coerceAtLeast(110f)
@@ -343,6 +410,8 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
 
     override fun onDestroy() {
         mainHandler.removeCallbacks(peekRunnable)
+        musicMonitor?.stop()
+        musicMonitor = null
         Choreographer.getInstance().removeFrameCallback(this)
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         sensorManager?.unregisterListener(this)

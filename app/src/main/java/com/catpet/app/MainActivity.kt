@@ -41,6 +41,21 @@ class MainActivity : Activity() {
     private lateinit var swLockPeek: Switch
     private lateinit var swLockPeekFast: Switch
     private lateinit var btnTestPeek: Button
+    private lateinit var tvCareHeader: TextView
+    private lateinit var tvCareStats: TextView
+    private lateinit var btnFeedFish: Button
+    private lateinit var btnGiveMilk: Button
+    private lateinit var btnPetNow: Button
+    private lateinit var speciesButtons: List<Pair<Button, String>>
+    private lateinit var accButtons: List<Pair<Button, String>>
+    private lateinit var swMusicDance: Switch
+    private lateinit var swCareEnabled: Switch
+    private lateinit var swNotifReact: Switch
+    private lateinit var swBatterySync: Switch
+    private lateinit var swReminder: Switch
+    private lateinit var swEmotes: Switch
+    private lateinit var swAutoUpdate: Switch
+    private lateinit var btnCheckUpdate: Button
 
     companion object {
         private const val REQ_PICK_BG = 301
@@ -90,6 +105,32 @@ class MainActivity : Activity() {
         swLockPeek = findViewById(R.id.swLockPeek)
         swLockPeekFast = findViewById(R.id.swLockPeekFast)
         btnTestPeek = findViewById(R.id.btnTestPeek)
+        tvCareHeader = findViewById(R.id.tvCareHeader)
+        tvCareStats = findViewById(R.id.tvCareStats)
+        btnFeedFish = findViewById(R.id.btnFeedFish)
+        btnGiveMilk = findViewById(R.id.btnGiveMilk)
+        btnPetNow = findViewById(R.id.btnPetNow)
+        speciesButtons = listOf(
+            findViewById<Button>(R.id.btnSpeciesCat) to CatPrefs.SPECIES_CAT,
+            findViewById<Button>(R.id.btnSpeciesDog) to CatPrefs.SPECIES_DOG,
+            findViewById<Button>(R.id.btnSpeciesBunny) to CatPrefs.SPECIES_BUNNY
+        )
+        accButtons = listOf(
+            findViewById<Button>(R.id.btnAccNone) to CatPrefs.ACC_NONE,
+            findViewById<Button>(R.id.btnAccBeanie) to CatPrefs.ACC_BEANIE,
+            findViewById<Button>(R.id.btnAccBow) to CatPrefs.ACC_BOW,
+            findViewById<Button>(R.id.btnAccGlasses) to CatPrefs.ACC_SUNGLASSES,
+            findViewById<Button>(R.id.btnAccDiamond) to CatPrefs.ACC_DIAMOND,
+            findViewById<Button>(R.id.btnAccCollar) to CatPrefs.ACC_COLLAR
+        )
+        swMusicDance = findViewById(R.id.swMusicDance)
+        swCareEnabled = findViewById(R.id.swCareEnabled)
+        swNotifReact = findViewById(R.id.swNotifReact)
+        swBatterySync = findViewById(R.id.swBatterySync)
+        swReminder = findViewById(R.id.swReminder)
+        swEmotes = findViewById(R.id.swEmotes)
+        swAutoUpdate = findViewById(R.id.swAutoUpdate)
+        btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
 
         setupControls()
     }
@@ -247,7 +288,94 @@ class MainActivity : Activity() {
             startActivity(Intent(this, CatPeekActivity::class.java))
         }
 
+        btnFeedFish.setOnClickListener {
+            CatPrefs.saveStats(this, CatPrefs.getHunger(this) + 25, CatPrefs.getHappiness(this) + 10, CatPrefs.getEnergy(this) + 5)
+            catPreview.engine.showEmote("🐟", 2.0f)
+            catPreview.engine.tapCat()
+            refreshCareUi()
+            CatMoodWidget.refreshAll(this)
+        }
+        btnGiveMilk.setOnClickListener {
+            CatPrefs.saveStats(this, CatPrefs.getHunger(this) + 15, CatPrefs.getHappiness(this) + 8, CatPrefs.getEnergy(this) + 20)
+            catPreview.engine.showEmote("🥛", 2.0f)
+            catPreview.engine.petCat()
+            refreshCareUi()
+            CatMoodWidget.refreshAll(this)
+        }
+        btnPetNow.setOnClickListener {
+            CatPrefs.saveStats(this, CatPrefs.getHunger(this), CatPrefs.getHappiness(this) + 18, CatPrefs.getEnergy(this) + 5)
+            catPreview.engine.petCat()
+            refreshCareUi()
+            CatMoodWidget.refreshAll(this)
+        }
+
+        speciesButtons.forEach { (btn, sp) ->
+            btn.setOnClickListener {
+                CatPrefs.setSpecies(this, sp)
+                catPreview.refreshSettings()
+                highlightSelections()
+            }
+        }
+        accButtons.forEach { (btn, acc) ->
+            btn.setOnClickListener {
+                CatPrefs.setAccessory(this, acc)
+                catPreview.refreshSettings()
+                highlightSelections()
+            }
+        }
+
+        swMusicDance.isChecked = CatPrefs.isMusicDanceEnabled(this)
+        swMusicDance.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setMusicDanceEnabled(this, isChecked) }
+        swCareEnabled.isChecked = CatPrefs.isCareEnabled(this)
+        swCareEnabled.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setCareEnabled(this, isChecked) }
+        swNotifReact.isChecked = CatPrefs.isNotifReactEnabled(this)
+        swNotifReact.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setNotifReactEnabled(this, isChecked) }
+        swBatterySync.isChecked = CatPrefs.isBatterySyncEnabled(this)
+        swBatterySync.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setBatterySyncEnabled(this, isChecked) }
+        swReminder.isChecked = CatPrefs.isReminderEnabled(this)
+        swReminder.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setReminderEnabled(this, isChecked) }
+        swEmotes.isChecked = CatPrefs.isEmotesEnabled(this)
+        swEmotes.setOnCheckedChangeListener { _, isChecked ->
+            CatPrefs.setEmotesEnabled(this, isChecked)
+            catPreview.refreshSettings()
+        }
+        swAutoUpdate.isChecked = CatPrefs.isAutoUpdateEnabled(this)
+        swAutoUpdate.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setAutoUpdateEnabled(this, isChecked) }
+        btnCheckUpdate.setOnClickListener { checkForUpdates(silent = false) }
+
+        if (CatPrefs.isAutoUpdateEnabled(this)) {
+            checkForUpdates(silent = true)
+        }
+
+        refreshCareUi()
         highlightSelections()
+    }
+
+    private fun refreshCareUi() {
+        CatPrefs.decayStatsIfNeeded(this)
+        tvCareHeader.text = "Chăm sóc thú cưng • Ngày ${CatPrefs.getCareDays(this)}"
+        tvCareStats.text = "No: ${CatPrefs.getHunger(this)}%  •  Vui: ${CatPrefs.getHappiness(this)}%  •  Năng lượng: ${CatPrefs.getEnergy(this)}%"
+    }
+
+    private fun checkForUpdates(silent: Boolean) {
+        if (!silent) Toast.makeText(this, "Đang kiểm tra cập nhật...", Toast.LENGTH_SHORT).show()
+        val curVer = try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0"
+        } catch (_: Exception) {
+            "1.0"
+        }
+        UpdateChecker.checkAsync(curVer) { res ->
+            if (res.hasUpdate) {
+                Toast.makeText(this, "Có bản mới ${res.latestTag}! Đang mở GitHub Releases...", Toast.LENGTH_LONG).show()
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(res.url)))
+                } catch (_: Exception) {
+                }
+            } else if (!silent) {
+                val msg = if (res.error != null) "Chưa kiểm tra được: ${res.error}" else "Bạn đang dùng bản mới nhất ($curVer)!"
+                Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun openImagePicker() {
@@ -315,6 +443,14 @@ class MainActivity : Activity() {
         val currentTheme = CatPrefs.getTheme(this)
         themeButtons.forEach { (btn, theme) ->
             btn.setBackgroundResource(if (theme == currentTheme) R.drawable.bg_chip_active else R.drawable.bg_chip)
+        }
+        val currentSpecies = CatPrefs.getSpecies(this)
+        speciesButtons.forEach { (btn, sp) ->
+            btn.setBackgroundResource(if (sp == currentSpecies) R.drawable.bg_chip_active else R.drawable.bg_chip)
+        }
+        val currentAcc = CatPrefs.getAccessory(this)
+        accButtons.forEach { (btn, acc) ->
+            btn.setBackgroundResource(if (acc == currentAcc) R.drawable.bg_chip_active else R.drawable.bg_chip)
         }
     }
 
