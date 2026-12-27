@@ -55,7 +55,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
     private var isCharging = false
     private var batteryPct = 100
     private var lastReminderMs = SystemClock.uptimeMillis()
-    private var lastNotifCount = 0
+    private var lastSeenNotifMs = 0L
     private var lastMusicCheckMs = 0L
     private var lastCareTickMs = 0L
 
@@ -326,12 +326,16 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             engine.isLowBattery = false
         }
 
-        // Phan ung khi co thanh thong bao moi xuat hien
-        val curNotifs = if (CatPrefs.isNotifReactEnabled(this)) PlatformStore.ledges.count { it.isNotification } else 0
-        if (CatPrefs.isNotifReactEnabled(this) && curNotifs > lastNotifCount) {
-            PlatformStore.ledges.firstOrNull { it.isNotification }?.let { engine.reactToNotification(it) }
+        // Phan ung NGAY KHI co thong bao moi gui den (bat truc tiep TYPE_NOTIFICATION_STATE_CHANGED!)
+        val notifArrived = PlatformStore.lastNotifArrivedMs
+        if (CatPrefs.isNotifReactEnabled(this) && notifArrived > lastSeenNotifMs) {
+            lastSeenNotifMs = notifArrived
+            val target = PlatformStore.ledges.firstOrNull { it.isNotification }
+                ?: PlatformLedge(engine.worldW * 0.12f, engine.worldW * 0.88f, engine.worldH * 0.15f, isNotification = true)
+            engine.reactToNotification(target)
+        } else if (notifArrived > lastSeenNotifMs) {
+            lastSeenNotifMs = notifArrived
         }
-        lastNotifCount = curNotifs
 
         // Nhac uong nuoc / nghi mat moi 45 phut (neu bat)
         if (CatPrefs.isReminderEnabled(this) && nowUp - lastReminderMs > 45 * 60_000L) {

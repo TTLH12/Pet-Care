@@ -36,6 +36,9 @@ object PlatformStore {
     @Volatile
     var onPeekStateChanged: (() -> Unit)? = null
 
+    @Volatile
+    var lastNotifArrivedMs: Long = 0L
+
     fun update(newLedges: List<PlatformLedge>) {
         // Loc trung lap gan nhau theo truc Y de tranh chong cheo qua day
         val sorted = newLedges.sortedBy { it.top }

@@ -230,11 +230,10 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
     fun reactToNotification(target: PlatformLedge) {
         if (state == CatState.HELD || state == CatState.FALL) return
         activePlatform = target
-        val pad = min(marginX * 0.45f, target.width * 0.2f)
         targetX = (target.left + target.width * 0.5f).coerceIn(marginX, max(marginX, worldW - marginX))
         targetY = target.top.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
         hasExternalTarget = false
-        showEmote("!", 1.8f)
+        showEmote("!", 2.2f)
         setState(CatState.TROT, 4.5f)
     }
 

@@ -98,7 +98,12 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
-        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+            if (event.packageName?.toString() != packageName && CatPrefs.isNotifReactEnabled(this)) {
+                PlatformStore.lastNotifArrivedMs = System.currentTimeMillis()
+                scheduleScan(120L)
+            }
+        } else if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             scheduleScan(260L)
             updateLockOverlayVisibility()
         } else if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
