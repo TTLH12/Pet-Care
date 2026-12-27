@@ -197,18 +197,18 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         if (state == CatState.HELD || state == CatState.FALL) return
         if (state == CatState.NAP) {
             setState(CatState.STARTLED, 0.7f)
-            jumpVel = 225f * unitScale
+            jumpVel = 270f * unitScale
             altitude = max(altitude, 1f)
-            squashX = 0.84f
-            squashY = 1.22f
+            squashX = 0.82f
+            squashY = 1.24f
             spawnSpark()
         } else {
             setState(CatState.PLAY_SWAT, 1.3f)
             swatPhase = 0f
-            jumpVel = 135f * unitScale
+            jumpVel = 185f * unitScale
             altitude = max(altitude, 1f)
-            squashX = 0.88f
-            squashY = 1.15f
+            squashX = 0.86f
+            squashY = 1.18f
             targetYaw = (if (rng.nextBoolean()) 0.35f else -0.35f)
             spawnSpark()
         }
@@ -777,7 +777,7 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
             CatState.HELD -> holdSwing * 0.28f
             CatState.ROLL_PLAY -> sin(totalTime * 4.8f) * 0.24f
             CatState.TRIP_FALL -> tripDir * 0.18f + sin(totalTime * 16f) * 0.06f
-            CatState.DANCE_MUSIC -> sin(dancePhase) * 0.24f
+            CatState.DANCE_MUSIC -> sin(dancePhase) * 0.30f
             else -> 0f
         }
         headTilt = damp(headTilt, desiredTilt, 6f, dt)

@@ -144,9 +144,10 @@ class CatCanvasRenderer {
         val isBunny = species == CatPrefs.SPECIES_BUNNY
         val trotBounce = if (engine.gaitAmp > 0.05f) {
             if (isBunny) abs(sin(engine.gaitPhase * 0.85f)) * 10.5f * engine.gaitAmp
-            else abs(sin(engine.gaitPhase)) * (3.1f + zoom * 1.4f) * engine.gaitAmp
+            else abs(sin(engine.gaitPhase)) * ((if (species == CatPrefs.SPECIES_CAT) 4.8f else 3.4f) + zoom * 1.6f) * engine.gaitAmp
         } else 0f
-        val danceBob = if (engine.danceBlend > 0.05f) abs(sin(engine.totalTime * 7.8f)) * 4.2f * engine.danceBlend else 0f
+        val danceBob = if (engine.danceBlend > 0.05f) abs(sin(engine.totalTime * 7.8f)) * 8.5f * engine.danceBlend else 0f
+        val danceSway = if (engine.danceBlend > 0.05f) sin(engine.totalTime * 3.9f) * 3.0f * engine.danceBlend else 0f
 
         // Hong & nguc (dang gon, rieng Tho co tu the cuc bong tron thap dac trung!)
         var hipX = CatEngine.lerp(-10.8f * yaw, -4.8f * yaw, sit) * (1f - held)
@@ -156,7 +157,7 @@ class CatCanvasRenderer {
 
         var hipY = CatEngine.lerp(-24.8f - trotBounce, -15.2f, sit)
         if (isBunny) hipY = CatEngine.lerp(-16.5f - trotBounce, -13.5f, sit)
-        hipY = CatEngine.lerp(hipY, -16.5f, held)
+        hipY = CatEngine.lerp(hipY, -16.5f, held) - danceBob * 0.45f
         hipY = CatEngine.lerp(hipY, -12.8f + breathe * 0.35f, nap)
         hipY = CatEngine.lerp(hipY, -28.0f, stretch)
         hipY = CatEngine.lerp(hipY, -26.8f, trip)
@@ -165,7 +166,7 @@ class CatCanvasRenderer {
         var chestX = CatEngine.lerp(10.2f * yaw, 4.2f * yaw, sit) * (1f - held) + stretch * facingSign * 8.5f
         if (isBunny) chestX = CatEngine.lerp(6.8f * yaw, 3.0f * yaw, sit) * (1f - held) + stretch * facingSign * 6.0f
         chestX += zoom * (facingSign * 4.2f)
-        chestX += trip * (facingSign * 5.2f)
+        chestX += trip * (facingSign * 5.2f) + danceSway
 
         var chestY = CatEngine.lerp(-25.8f - trotBounce * 0.8f, -32.2f, sit) + breathe * 0.45f - danceBob * 0.7f
         if (isBunny) chestY = CatEngine.lerp(-21.0f - trotBounce * 0.9f, -22.5f, sit) + breathe * 0.45f - danceBob * 0.7f
