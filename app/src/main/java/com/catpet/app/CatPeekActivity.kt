@@ -32,6 +32,7 @@ class CatPeekActivity : Activity(), Choreographer.FrameCallback {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PlatformStore.isPeekActivityActive = true
 
         // Hien thi tren man hinh khoa va tu bat sang nhe (chi nen den thuan)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -117,6 +118,7 @@ class CatPeekActivity : Activity(), Choreographer.FrameCallback {
     private fun closePeek() {
         if (finished) return
         finished = true
+        PlatformStore.isPeekActivityActive = false
         Choreographer.getInstance().removeFrameCallback(this)
         try {
             wakeLock?.let { if (it.isHeld) it.release() }
@@ -128,6 +130,7 @@ class CatPeekActivity : Activity(), Choreographer.FrameCallback {
 
     override fun onDestroy() {
         finished = true
+        PlatformStore.isPeekActivityActive = false
         Choreographer.getInstance().removeFrameCallback(this)
         try {
             wakeLock?.let { if (it.isHeld) it.release() }

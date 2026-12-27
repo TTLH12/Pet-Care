@@ -30,6 +30,9 @@ object PlatformStore {
     @Volatile
     var keyboardTopPx: Float = Float.MAX_VALUE
 
+    @Volatile
+    var isPeekActivityActive: Boolean = false
+
     fun update(newLedges: List<PlatformLedge>) {
         // Loc trung lap gan nhau theo truc Y de tranh chong cheo qua day
         val sorted = newLedges.sortedBy { it.top }

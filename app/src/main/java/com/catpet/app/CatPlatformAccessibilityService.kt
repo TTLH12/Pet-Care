@@ -13,6 +13,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.view.Choreographer
 import android.view.Gravity
@@ -35,6 +36,7 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
 
     private var windowManager: WindowManager? = null
     private var keyguardManager: KeyguardManager? = null
+    private var powerManager: PowerManager? = null
     private var lockView: LockCatView? = null
     private val lockEngine = CatEngine()
     private val lockRenderer = CatCanvasRenderer()
@@ -74,6 +76,7 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         PlatformStore.serviceConnected = true
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+        powerManager = getSystemService(POWER_SERVICE) as PowerManager
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -101,6 +104,9 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         } else if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED ||
             event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         ) {
+            if (!lockOverlayShowing && keyguardManager?.isKeyguardLocked == true) {
+                updateLockOverlayVisibility()
+            }
             // Tranh bao su kien Binder khi nguoi dung cuon/chuyen hieu ung -> luon debounce & gioi han tan suat
             scheduleScan(650L)
         }
@@ -124,7 +130,12 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
     }
 
     private fun updateLockOverlayVisibility() {
-        val shouldShow = isScreenOn && (keyguardManager?.isKeyguardLocked == true)
+        // Luon doc trang thai thuc tu he thong (PowerManager + KeyguardManager) de KHONG bi lech trang thai
+        // sau khi CatPeekActivity hoac Samsung AOD bat/tat!
+        val interactive = powerManager?.isInteractive == true
+        isScreenOn = interactive
+        val locked = keyguardManager?.isKeyguardLocked == true
+        val shouldShow = interactive && locked && !PlatformStore.isPeekActivityActive
         if (shouldShow && !lockOverlayShowing) {
             showLockOverlay()
         } else if (!shouldShow && lockOverlayShowing) {
@@ -189,7 +200,9 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!lockOverlayShowing) return
-        if (!isScreenOn || keyguardManager?.isKeyguardLocked != true) {
+        val interactive = powerManager?.isInteractive == true
+        isScreenOn = interactive
+        if (!interactive || keyguardManager?.isKeyguardLocked != true || PlatformStore.isPeekActivityActive) {
             hideLockOverlay()
             return
         }
