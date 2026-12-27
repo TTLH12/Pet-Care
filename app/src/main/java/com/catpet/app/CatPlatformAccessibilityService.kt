@@ -90,6 +90,9 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         }
 
         scheduleScan(120L)
+        PlatformStore.onPeekStateChanged = {
+            handler.post { updateLockOverlayVisibility() }
+        }
         updateLockOverlayVisibility()
     }
 
@@ -118,6 +121,7 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
     }
 
     override fun onDestroy() {
+        PlatformStore.onPeekStateChanged = null
         handler.removeCallbacks(scanRunnable)
         hideLockOverlay()
         try {
@@ -130,12 +134,11 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
     }
 
     private fun updateLockOverlayVisibility() {
-        // Luon doc trang thai thuc tu he thong (PowerManager + KeyguardManager) de KHONG bi lech trang thai
-        // sau khi CatPeekActivity hoac Samsung AOD bat/tat!
-        val interactive = powerManager?.isInteractive == true
-        isScreenOn = interactive
+        // Giu meo hoat dong xuyen suot ca tren man hinh khoa sang VA man hinh toi / Samsung AOD
+        // (chi tam an khi dang mo khoa hoac khi CatPeekActivity dang hien de tranh chong 2 con meo!)
         val locked = keyguardManager?.isKeyguardLocked == true
-        val shouldShow = interactive && locked && !PlatformStore.isPeekActivityActive
+        val shouldShow = locked && !PlatformStore.isPeekActivityActive
+        isScreenOn = powerManager?.isInteractive == true
         if (shouldShow && !lockOverlayShowing) {
             showLockOverlay()
         } else if (!shouldShow && lockOverlayShowing) {
@@ -200,13 +203,15 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!lockOverlayShowing) return
-        val interactive = powerManager?.isInteractive == true
-        isScreenOn = interactive
-        if (!interactive || keyguardManager?.isKeyguardLocked != true || PlatformStore.isPeekActivityActive) {
+        if (keyguardManager?.isKeyguardLocked != true || PlatformStore.isPeekActivityActive) {
             hideLockOverlay()
             return
         }
-        if (lastLockDrawNs != 0L && (frameTimeNanos - lastLockDrawNs) < 26_000_000L) {
+        val interactive = powerManager?.isInteractive == true
+        isScreenOn = interactive
+        // Khi man hinh toi/AOD thi giam nhip ve xuong ~20fps cho do ton pin nhung meo van di muot!
+        val minGapNs = if (interactive) 26_000_000L else 50_000_000L
+        if (lastLockDrawNs != 0L && (frameTimeNanos - lastLockDrawNs) < minGapNs) {
             Choreographer.getInstance().postFrameCallback(this)
             return
         }
