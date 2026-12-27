@@ -630,13 +630,58 @@ class CatCanvasRenderer {
         detailPaint.alpha = 255
         detailPaint.style = Paint.Style.FILL
 
-        // Vong co do + chuong vang
+        // Vong co cong om sat co + chuong vang treo co nhip dung dua that
         if (accessory == CatPrefs.ACC_COLLAR) {
-            detailPaint.color = Color.parseColor("#E03131")
-            tmpRect.set(chestX - 11.5f, chestY - 12.2f, chestX + 11.5f, chestY - 7.8f)
-            canvas.drawRoundRect(tmpRect, 2.5f, 2.5f, detailPaint)
+            val neckX = CatEngine.lerp(chestX, headX, 0.36f)
+            val neckY = CatEngine.lerp(chestY - 7.5f, headY + 11.2f, 0.48f)
+            val collarHalfW = 10.6f + (1f - abs(engine.headYaw)) * 1.6f
+            val curveDrop = 4.6f + abs(engine.headYaw) * 0.8f
+
+            // Dai vong co uon cong theo hinh tru cua co
+            detailPaint.style = Paint.Style.STROKE
+            detailPaint.strokeCap = Paint.Cap.ROUND
+            detailPaint.strokeWidth = 3.8f
+            detailPaint.color = Color.parseColor("#B02525")
+            tmpPath.reset()
+            tmpPath.moveTo(neckX - collarHalfW, neckY - 0.8f)
+            tmpPath.quadTo(neckX + engine.headYaw * 1.8f, neckY + curveDrop + 1.2f, neckX + collarHalfW, neckY - 0.8f)
+            canvas.drawPath(tmpPath, detailPaint)
+
+            detailPaint.strokeWidth = 2.8f
+            detailPaint.color = Color.parseColor("#E84040")
+            tmpPath.reset()
+            tmpPath.moveTo(neckX - collarHalfW, neckY - 1.1f)
+            tmpPath.quadTo(neckX + engine.headYaw * 1.8f, neckY + curveDrop, neckX + collarHalfW, neckY - 1.1f)
+            canvas.drawPath(tmpPath, detailPaint)
+
+            // Chuong vang treo tren khoen nho & dung dua theo toc do di chuyen
+            val swing = (-engine.vx / (95f * engine.unitScale)).coerceIn(-1.4f, 1.4f) * 2.2f +
+                sin(engine.gaitPhase) * 1.1f * engine.gaitAmp
+            val anchorX = neckX + engine.headYaw * 4.4f
+            val anchorY = neckY + curveDrop * 0.58f
+            val bellX = anchorX + swing
+            val bellY = anchorY + 3.8f
+
+            // Khoen noi nho
+            detailPaint.style = Paint.Style.STROKE
+            detailPaint.strokeWidth = 1.1f
+            detailPaint.color = Color.parseColor("#FFE066")
+            canvas.drawCircle(anchorX, anchorY + 1.1f, 1.2f, detailPaint)
+
+            // Than chuong tron 3D + ranh den + diem sang
+            detailPaint.style = Paint.Style.FILL
+            detailPaint.color = Color.parseColor("#C99600")
+            canvas.drawCircle(bellX, bellY + 0.3f, 3.05f, detailPaint)
             detailPaint.color = Color.parseColor("#FFD43B")
-            canvas.drawCircle(chestX + engine.headYaw * 3.5f, chestY - 7.6f, 3.1f, detailPaint)
+            canvas.drawCircle(bellX, bellY, 2.75f, detailPaint)
+            detailPaint.color = Color.parseColor("#5C4300")
+            canvas.drawCircle(bellX, bellY + 1.1f, 0.8f, detailPaint)
+            detailPaint.style = Paint.Style.STROKE
+            detailPaint.strokeWidth = 0.85f
+            canvas.drawLine(bellX - 1.6f, bellY + 0.9f, bellX + 1.6f, bellY + 0.9f, detailPaint)
+            detailPaint.style = Paint.Style.FILL
+            detailPaint.color = Color.argb(220, 255, 255, 255)
+            canvas.drawCircle(bellX - 0.95f, bellY - 0.95f, 0.72f, detailPaint)
         }
 
         canvas.save()

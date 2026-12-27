@@ -306,11 +306,10 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         lastFrameNs = frameTimeNanos
 
         val nowUp = SystemClock.uptimeMillis()
-        // Kiem tra nhac dang phat (ho tro MOI app nhac: Mochy, NCT Flow, Spotify, YouTube...) moi 0.8s
-        if (nowUp - lastMusicCheckMs > 800L) {
+        // Doc trang thai nhac tu callback bat dong bo (KHONG goi IPC AudioService moi 0.8s gay giat frame!)
+        engine.isMusicPlaying = CatPrefs.isMusicDanceEnabled(this) && (musicMonitor?.isMusicPlaying == true)
+        if (nowUp - lastMusicCheckMs > 3000L) {
             lastMusicCheckMs = nowUp
-            val musicOn = CatPrefs.isMusicDanceEnabled(this) && (musicMonitor?.checkNow() == true)
-            engine.isMusicPlaying = musicOn
         }
 
         // Dong bo pin & sac
@@ -377,8 +376,8 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                 }
                 val nx = (engine.x - lp.width * 0.5f).toInt()
                 val ny = (engine.y - engine.altitude - lp.height * 0.78f).toInt()
-                // Chi goi updateViewLayout (IPC WindowManager ton tai nguyen) khi lech >= 3px hoac doi che do ban phim!
-                if (needsLayout || abs(nx - lp.x) >= 3 || abs(ny - lp.y) >= 3) {
+                // Chi doi toa do cua so khi lech >= 14px (giam manh IPC), con ben trong onDraw tu bu sub-pixel 60fps muot tuyet doi!
+                if (needsLayout || abs(nx - lp.x) >= 14 || abs(ny - lp.y) >= 14) {
                     lp.x = nx
                     lp.y = ny
                     try {
