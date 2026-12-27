@@ -39,6 +39,12 @@ object PlatformStore {
     @Volatile
     var lastNotifArrivedMs: Long = 0L
 
+    @Volatile
+    var latestNotifTarget: PlatformLedge? = null
+
+    @Volatile
+    var latestChatBubble: PlatformLedge? = null
+
     fun update(newLedges: List<PlatformLedge>) {
         // Loc trung lap gan nhau theo truc Y de tranh chong cheo qua day
         val sorted = newLedges.sortedBy { it.top }

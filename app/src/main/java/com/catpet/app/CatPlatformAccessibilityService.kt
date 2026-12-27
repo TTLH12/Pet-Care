@@ -100,8 +100,11 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         if (event == null) return
         if (event.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
             if (event.packageName?.toString() != packageName && CatPrefs.isNotifReactEnabled(this)) {
-                PlatformStore.lastNotifArrivedMs = System.currentTimeMillis()
-                scheduleScan(120L)
+                // Doi 320ms de banner/bong bong Messenger truot xong len man hinh roi moi quet dung toa do!
+                handler.postDelayed({
+                    scanScreenPlatforms()
+                    PlatformStore.lastNotifArrivedMs = System.currentTimeMillis()
+                }, 320L)
             }
         } else if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             scheduleScan(260L)
@@ -286,17 +289,38 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         val rect = Rect()
 
         var imeTop = Float.MAX_VALUE
+        var bubbleFound: PlatformLedge? = null
         val roots = ArrayList<AccessibilityNodeInfo>()
         try {
             windows?.forEach { win ->
-                if (win.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
+                val wType = win.type
+                if (wType == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
                     val b = Rect()
                     win.getBoundsInScreen(b)
                     if (b.height() > 120 && b.top > sh * 0.25f) {
                         imeTop = b.top.toFloat()
                     }
                 } else {
-                    win.root?.let { roots.add(it) }
+                    val r = win.root
+                    if (r != null) {
+                        val pkg = r.packageName?.toString().orEmpty()
+                        if (pkg != packageName) {
+                            // Nhan dien bong bong chat (Messenger / Zalo / chat bubble noi)
+                            val wb = Rect()
+                            win.getBoundsInScreen(wb)
+                            val ww = wb.width().toFloat()
+                            val wh = wb.height().toFloat()
+                            val isFloatingBubble = (wType == android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION ||
+                                pkg.contains("orca", true) || pkg.contains("messenger", true) || pkg.contains("zalo", true)) &&
+                                ww in (38f * dm.density)..(115f * dm.density) &&
+                                wh in (38f * dm.density)..(115f * dm.density) &&
+                                wb.top in 0..(sh * 0.85f).toInt()
+                            if (isFloatingBubble) {
+                                bubbleFound = PlatformLedge(wb.left.toFloat(), wb.right.toFloat(), wb.top.toFloat(), isNotification = true)
+                            }
+                            roots.add(r)
+                        }
+                    }
                 }
             }
             if (roots.isEmpty()) {
@@ -305,14 +329,20 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         } catch (_: Exception) {
         }
         PlatformStore.keyboardTopPx = imeTop
+        PlatformStore.latestChatBubble = bubbleFound
 
+        var bestBanner: PlatformLedge? = null
         for (root in roots) {
             val pkg = root.packageName?.toString().orEmpty()
-            // Bo qua chinh overlay cua app neu co
             if (pkg == packageName) continue
             val isSystemUi = pkg.contains("systemui", ignoreCase = true)
             collectLedges(root, rect, sw, minW, minTop, maxTop, minH, maxH, isSystemUi, depth = 0, out = found)
         }
+        // Uu tien banner thong bao noi o nua tren man hinh (left..right rong, top thap)
+        bestBanner = found
+            .filter { it.isNotification && it.width >= sw * 0.45f && it.top <= sh * 0.32f }
+            .minByOrNull { it.top }
+        PlatformStore.latestNotifTarget = bestBanner
 
         PlatformStore.update(found)
     }

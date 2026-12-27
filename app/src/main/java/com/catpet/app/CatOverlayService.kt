@@ -326,12 +326,14 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             engine.isLowBattery = false
         }
 
-        // Phan ung NGAY KHI co thong bao moi gui den (bat truc tiep TYPE_NOTIFICATION_STATE_CHANGED!)
+        // Phan ung NGAY KHI co thong bao moi gui den (uu tien: bong bong chat Messenger/Zalo -> banner thong bao that -> mep tren)
         val notifArrived = PlatformStore.lastNotifArrivedMs
         if (CatPrefs.isNotifReactEnabled(this) && notifArrived > lastSeenNotifMs) {
             lastSeenNotifMs = notifArrived
-            val target = PlatformStore.ledges.firstOrNull { it.isNotification }
-                ?: PlatformLedge(engine.worldW * 0.12f, engine.worldW * 0.88f, engine.worldH * 0.15f, isNotification = true)
+            val target = PlatformStore.latestChatBubble
+                ?: PlatformStore.latestNotifTarget
+                ?: PlatformStore.ledges.firstOrNull { it.isNotification }
+                ?: PlatformLedge(engine.worldW * 0.14f, engine.worldW * 0.86f, engine.worldH * 0.14f, isNotification = true)
             engine.reactToNotification(target)
         } else if (notifArrived > lastSeenNotifMs) {
             lastSeenNotifMs = notifArrived
