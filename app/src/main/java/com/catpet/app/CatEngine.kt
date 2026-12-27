@@ -230,8 +230,24 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
     fun reactToNotification(target: PlatformLedge) {
         if (state == CatState.HELD || state == CatState.FALL) return
         activePlatform = target
-        targetX = (target.left + target.width * 0.5f).coerceIn(marginX, max(marginX, worldW - marginX))
-        targetY = target.top.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+        val isBubble = target.width < worldW * 0.35f
+        if (isBubble) {
+            // Bong bong chat nho: meo dung SAT BEN CANH (ben nao con cho rong hon) thay vi che mat avatar!
+            val spaceLeft = target.left
+            val spaceRight = worldW - target.right
+            val offset = 38f * unitScale
+            targetX = if (spaceLeft >= spaceRight) {
+                (target.left - offset).coerceIn(marginX, max(marginX, worldW - marginX))
+            } else {
+                (target.right + offset).coerceIn(marginX, max(marginX, worldW - marginX))
+            }
+            targetY = (target.top + 40f * unitScale).coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+            targetYaw = if (spaceLeft >= spaceRight) 0.75f else -0.75f
+        } else {
+            // Banner thong bao rong: meo dung nhich len mep tren de KHONG che noi dung tin nhan!
+            targetX = (target.left + target.width * 0.5f).coerceIn(marginX, max(marginX, worldW - marginX))
+            targetY = (target.top - 4f).coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+        }
         hasExternalTarget = false
         showEmote("!", 2.2f)
         setState(CatState.TROT, 4.5f)
