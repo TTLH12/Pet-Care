@@ -482,7 +482,15 @@ class CatCanvasRenderer {
             val spread = if (isFront) 1.4f else 2.2f
             val sideSign = if (hipX < 0f) -1f else 1f
             px = hipX + sideSign * spread + sway
-            py = hipY + (if (isFront) 13f else 15.5f)
+            val backLen = if (species == CatPrefs.SPECIES_BUNNY) 9.0f else 15.5f
+            py = hipY + (if (isFront) 13f else backLen)
+        } else if (species == CatPrefs.SPECIES_BUNNY && !isFront && sit < 0.5f && engine.tripBlend < 0.15f && engine.rollBlend < 0.15f) {
+            // Tho: 2 chan sau ngan va tron hon 2 chan truoc!
+            val s = sin(phase)
+            val c = -cos(phase)
+            val dir = if (yaw >= 0f) 1f else -1f
+            px = hipX + c * (stride * 0.55f) * dir - dir * 2.5f
+            py = (hipY + 12.2f).coerceAtMost(-2.2f) - max(0f, s).pow(1.1f) * (lift * 0.72f)
         } else if (engine.tripBlend > 0.15f) {
             // Vap te: 2 chan truoc duoi phang ve truoc, 2 chan sau bat nhe hoi cao
             val dir = if (yaw >= 0) 1f else -1f
