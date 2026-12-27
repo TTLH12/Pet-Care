@@ -376,8 +376,8 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                 }
                 val nx = (engine.x - lp.width * 0.5f).toInt()
                 val ny = (engine.y - engine.altitude - lp.height * 0.78f).toInt()
-                // Chi doi toa do cua so khi lech >= 14px (giam manh IPC), con ben trong onDraw tu bu sub-pixel 60fps muot tuyet doi!
-                if (needsLayout || abs(nx - lp.x) >= 14 || abs(ny - lp.y) >= 14) {
+                // Cap nhat dong bo ngay khi doi >= 1px va KHONG bu subX/subY de tranh hien tuong nhay nguoc 1 frame cua SurfaceFlinger!
+                if (needsLayout || nx != lp.x || ny != lp.y) {
                     lp.x = nx
                     lp.y = ny
                     try {
@@ -435,11 +435,8 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             if (isInteractiveMode) {
-                val winLp = this@CatOverlayService.layoutParams
-                val subX = if (winLp != null) (engine.x - winLp.width * 0.5f) - winLp.x else 0f
-                val subY = if (winLp != null) (engine.y - engine.altitude - winLp.height * 0.78f) - winLp.y else 0f
-                val drawX = width * 0.5f + subX
-                val drawY = height * 0.78f + subY + engine.altitude
+                val drawX = width * 0.5f
+                val drawY = height * 0.78f + engine.altitude
                 renderer.drawCat(canvas, engine, drawX, drawY, showGroundShadow = true)
             } else {
                 renderer.drawCat(canvas, engine, engine.x, engine.y, showGroundShadow = true)
