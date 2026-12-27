@@ -22,8 +22,13 @@ class MusicMonitor(context: Context) {
         private set
 
     private var callback: AudioManager.AudioPlaybackCallback? = null
+    @Volatile
+    private var running = false
+    private var pollThread: Thread? = null
 
     fun start() {
+        if (running) return
+        running = true
         checkNow()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && callback == null) {
             val cb = object : AudioManager.AudioPlaybackCallback() {
@@ -36,6 +41,22 @@ class MusicMonitor(context: Context) {
                 audioManager.registerAudioPlaybackCallback(cb, mainHandler)
             } catch (_: Exception) {
             }
+        }
+        // Poll tren background thread rieng moi 0.9s -> nhan chuan MOI app nhac (Mochy, NCT Flow...) MA KHONG giat main thread!
+        pollThread = Thread {
+            while (running) {
+                try {
+                    Thread.sleep(900L)
+                    if (running) checkNow()
+                } catch (_: InterruptedException) {
+                    break
+                } catch (_: Exception) {
+                }
+            }
+        }.apply {
+            isDaemon = true
+            name = "PetsCare-MusicPoll"
+            start()
         }
     }
 
@@ -75,6 +96,9 @@ class MusicMonitor(context: Context) {
     }
 
     fun stop() {
+        running = false
+        pollThread?.interrupt()
+        pollThread = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             callback?.let {
                 try {

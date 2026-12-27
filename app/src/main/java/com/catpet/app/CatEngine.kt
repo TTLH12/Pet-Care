@@ -105,6 +105,7 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
 
     // Tinh nang moi: lac lu theo nhac, pin/sac, thong bao moi, bong bong bieu cam
     var isMusicPlaying: Boolean = false
+    private var prevMusicPlaying: Boolean = false
     var isCharging: Boolean = false
     var isLowBattery: Boolean = false
     var emotesEnabled: Boolean = true
@@ -373,12 +374,16 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
             if (emoteTimer <= 0f) emoteText = ""
         }
 
-        // Tu dong chuyen qua lac lu theo nhac khi phat nhac (neu meo dang ranh)
-        if (isMusicPlaying && state in listOf(CatState.IDLE_STAND, CatState.SIT, CatState.PURR)) {
-            setState(CatState.DANCE_MUSIC, 2.8f)
+        // Tu dong vao/thoat lac lu NGAY KHI nhac bat hoac tat (khong can cham vao meo!)
+        if (isMusicPlaying && !prevMusicPlaying && state != CatState.HELD && state != CatState.FALL) {
+            setState(CatState.DANCE_MUSIC, 3.0f)
+            showEmote("♪", 1.6f)
+        } else if (isMusicPlaying && state in listOf(CatState.IDLE_STAND, CatState.SIT, CatState.PURR)) {
+            setState(CatState.DANCE_MUSIC, 3.0f)
         } else if (!isMusicPlaying && state == CatState.DANCE_MUSIC) {
             setState(CatState.SIT, 1.8f)
         }
+        prevMusicPlaying = isMusicPlaying
 
         // Cap nhat cuon len vang neu bat
         if (yarnEnabled && yarn.active) updateYarn(dt)
