@@ -141,29 +141,34 @@ class CatCanvasRenderer {
         val zoom = engine.zoomiesBlend
         val breathe = sin(engine.breathePhase) * (if (nap > 0.5f) 1.5f else 0.9f)
 
+        val isBunny = species == CatPrefs.SPECIES_BUNNY
         val trotBounce = if (engine.gaitAmp > 0.05f) {
-            val hopMult = if (species == CatPrefs.SPECIES_BUNNY) 6.4f else 3.1f
-            abs(sin(engine.gaitPhase)) * (hopMult + zoom * 1.4f) * engine.gaitAmp
+            if (isBunny) abs(sin(engine.gaitPhase * 0.85f)) * 10.5f * engine.gaitAmp
+            else abs(sin(engine.gaitPhase)) * (3.1f + zoom * 1.4f) * engine.gaitAmp
         } else 0f
         val danceBob = if (engine.danceBlend > 0.05f) abs(sin(engine.totalTime * 7.8f)) * 4.2f * engine.danceBlend else 0f
 
-        // Hong & nguc (dang gon, day dan can doi - khong qua dai hay qua map!)
+        // Hong & nguc (dang gon, rieng Tho co tu the cuc bong tron thap dac trung!)
         var hipX = CatEngine.lerp(-10.8f * yaw, -4.8f * yaw, sit) * (1f - held)
+        if (isBunny) hipX = CatEngine.lerp(-8.2f * yaw, -3.5f * yaw, sit) * (1f - held)
         hipX += zoom * (-facingSign * 3.8f)
         hipX += trip * (-facingSign * 2.6f)
 
         var hipY = CatEngine.lerp(-24.8f - trotBounce, -15.2f, sit)
+        if (isBunny) hipY = CatEngine.lerp(-16.5f - trotBounce, -13.5f, sit)
         hipY = CatEngine.lerp(hipY, -16.5f, held)
         hipY = CatEngine.lerp(hipY, -12.8f + breathe * 0.35f, nap)
         hipY = CatEngine.lerp(hipY, -28.0f, stretch)
-        hipY = CatEngine.lerp(hipY, -26.8f, trip) // mong hoi nhon len khi vap te!
+        hipY = CatEngine.lerp(hipY, -26.8f, trip)
         hipY = CatEngine.lerp(hipY, -12.5f + sin(engine.totalTime * 5f) * 1.4f, roll)
 
         var chestX = CatEngine.lerp(10.2f * yaw, 4.2f * yaw, sit) * (1f - held) + stretch * facingSign * 8.5f
+        if (isBunny) chestX = CatEngine.lerp(6.8f * yaw, 3.0f * yaw, sit) * (1f - held) + stretch * facingSign * 6.0f
         chestX += zoom * (facingSign * 4.2f)
         chestX += trip * (facingSign * 5.2f)
 
         var chestY = CatEngine.lerp(-25.8f - trotBounce * 0.8f, -32.2f, sit) + breathe * 0.45f - danceBob * 0.7f
+        if (isBunny) chestY = CatEngine.lerp(-21.0f - trotBounce * 0.9f, -22.5f, sit) + breathe * 0.45f - danceBob * 0.7f
         chestY = CatEngine.lerp(chestY, -33.2f, held)
         chestY = CatEngine.lerp(chestY, -12.0f + breathe * 0.65f, nap)
         chestY = CatEngine.lerp(chestY, -14.8f, stretch)
@@ -411,7 +416,8 @@ class CatCanvasRenderer {
         val hy = engine.headYaw
         val earSpread = 10.6f
         val earBaseY = -9.5f
-        val flatten = max(max(engine.heldBlend * 0.25f, engine.startleBlend * 0.35f), engine.tripBlend * 0.45f + engine.zoomiesBlend * 0.28f) + engine.napBlend * 0.18f
+        val bunnyHopTilt = if (species == CatPrefs.SPECIES_BUNNY && engine.gaitAmp > 0.1f) abs(sin(engine.gaitPhase * 0.85f)) * 0.42f * engine.gaitAmp else 0f
+        val flatten = max(max(engine.heldBlend * 0.25f, engine.startleBlend * 0.35f), engine.tripBlend * 0.45f + engine.zoomiesBlend * 0.28f + bunnyHopTilt) + engine.napBlend * 0.18f
 
         // Tai trai
         val lx = -earSpread * cos(hy * 0.55f) - hy * 2.2f
@@ -484,13 +490,29 @@ class CatCanvasRenderer {
             px = hipX + sideSign * spread + sway
             val backLen = if (species == CatPrefs.SPECIES_BUNNY) 9.0f else 15.5f
             py = hipY + (if (isFront) 13f else backLen)
-        } else if (species == CatPrefs.SPECIES_BUNNY && !isFront && sit < 0.5f && engine.tripBlend < 0.15f && engine.rollBlend < 0.15f) {
-            // Tho: 2 chan sau ngan va tron hon 2 chan truoc!
-            val s = sin(phase)
-            val c = -cos(phase)
+        } else if (species == CatPrefs.SPECIES_BUNNY && engine.tripBlend < 0.15f && engine.rollBlend < 0.15f) {
+            // Tho: nhay lo co dong bo 2 chan truoc cung nhau, 2 chan sau ngan dap sau + khi ngoi thu tron gon!
             val dir = if (yaw >= 0f) 1f else -1f
-            px = hipX + c * (stride * 0.55f) * dir - dir * 2.5f
-            py = (hipY + 12.2f).coerceAtMost(-2.2f) - max(0f, s).pow(1.1f) * (lift * 0.72f)
+            val hopCycle = sin(engine.gaitPhase * 0.85f)
+            val hopping = engine.gaitAmp > 0.08f
+            if (!isFront) {
+                // Ban chan sau to det, ngan gon hon chan truoc, dap ra sau khi bat nhay
+                val kick = if (hopping) max(0f, hopCycle) * 7.5f * engine.gaitAmp else 0f
+                val footLift = if (hopping) max(0f, hopCycle) * 6.5f * engine.gaitAmp else 0f
+                px = hipX + dir * (2.6f - kick * 0.6f)
+                py = -2.6f - footLift
+                if (!isOutline) {
+                    detailPaint.style = Paint.Style.FILL
+                    detailPaint.color = bellyColorFor(bodyColor)
+                    canvas.drawOval(px - 4.4f, py - 2.3f, px + 4.4f, py + 2.3f, detailPaint)
+                }
+            } else {
+                // 2 chan truoc nho, xep gon gan nhau duoi cam va cung dua ra truoc khi nhay!
+                val reach = if (hopping) -cos(engine.gaitPhase * 0.85f) * 5.2f * engine.gaitAmp else 0f
+                val footLift = if (hopping) max(0f, hopCycle) * 7.8f * engine.gaitAmp else 0f
+                px = hipX + dir * (2.2f + reach)
+                py = -2.2f - footLift
+            }
         } else if (engine.tripBlend > 0.15f) {
             // Vap te: 2 chan truoc duoi phang ve truoc, 2 chan sau bat nhe hoi cao
             val dir = if (yaw >= 0) 1f else -1f
@@ -619,7 +641,8 @@ class CatCanvasRenderer {
         val hy = engine.headYaw
         val earSpread = 10.6f
         val earBaseY = -9.5f
-        val flatten = max(max(engine.heldBlend * 0.25f, engine.startleBlend * 0.35f), engine.tripBlend * 0.45f + engine.zoomiesBlend * 0.28f) + engine.napBlend * 0.18f
+        val bunnyHopTilt = if (species == CatPrefs.SPECIES_BUNNY && engine.gaitAmp > 0.1f) abs(sin(engine.gaitPhase * 0.85f)) * 0.42f * engine.gaitAmp else 0f
+        val flatten = max(max(engine.heldBlend * 0.25f, engine.startleBlend * 0.35f), engine.tripBlend * 0.45f + engine.zoomiesBlend * 0.28f + bunnyHopTilt) + engine.napBlend * 0.18f
 
         val lx = -earSpread * cos(hy * 0.55f) - hy * 2.2f
         val lRot = -18f + engine.earTwitchL * 14f - flatten * 24f - hy * 8f
