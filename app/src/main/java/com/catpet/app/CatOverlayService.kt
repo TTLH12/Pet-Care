@@ -170,6 +170,10 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         engine.emotesEnabled = CatPrefs.isEmotesEnabled(this)
         engine.speedMultiplier = CatPrefs.getSpeed(this)
         engine.yarnEnabled = false
+        PlatformStore.sharedEngine = engine
+        PlatformStore.sharedRenderer = renderer
+        PlatformStore.overlayServiceActive = true
+        PlatformStore.onPeekStateChanged?.invoke()
         musicMonitor = MusicMonitor(this).also { it.start() }
         rebuildOverlayWindow()
         Choreographer.getInstance().postFrameCallback(this)
@@ -414,6 +418,10 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
     override fun onDestroy() {
+        PlatformStore.overlayServiceActive = false
+        PlatformStore.sharedEngine = null
+        PlatformStore.sharedRenderer = null
+        PlatformStore.onPeekStateChanged?.invoke()
         mainHandler.removeCallbacks(peekRunnable)
         musicMonitor?.stop()
         musicMonitor = null
@@ -440,6 +448,9 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
+            // Neu dich vu Tro nang dang bat thi lop TYPE_ACCESSIBILITY_OVERLAY da ve meo o TREN CUNG
+            // (de len ca thanh thong bao & bong bong chat) -> tranh ve trung 2 con!
+            if (PlatformStore.serviceConnected) return
             if (isInteractiveMode) {
                 val drawX = width * 0.5f
                 val drawY = height * 0.78f + engine.altitude

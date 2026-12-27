@@ -142,10 +142,12 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
     }
 
     private fun updateLockOverlayVisibility() {
-        // Giu meo hoat dong xuyen suot ca tren man hinh khoa sang VA man hinh toi / Samsung AOD
-        // (chi tam an khi dang mo khoa hoac khi CatPeekActivity dang hien de tranh chong 2 con meo!)
+        // Giu lop TYPE_ACCESSIBILITY_OVERLAY luon bat khi:
+        // - May dang khoa (sang hoac toi/AOD), HOAC
+        // - CatOverlayService dang chay (de meo LUON hien o TRUOC thanh thong bao & bong bong chat!)
         val locked = keyguardManager?.isKeyguardLocked == true
-        val shouldShow = locked && !PlatformStore.isPeekActivityActive
+        val overlayOn = PlatformStore.overlayServiceActive
+        val shouldShow = (locked || overlayOn) && !PlatformStore.isPeekActivityActive
         isScreenOn = powerManager?.isInteractive == true
         if (shouldShow && !lockOverlayShowing) {
             showLockOverlay()
@@ -214,7 +216,9 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!lockOverlayShowing) return
-        if (keyguardManager?.isKeyguardLocked != true || PlatformStore.isPeekActivityActive) {
+        val locked = keyguardManager?.isKeyguardLocked == true
+        val overlayOn = PlatformStore.overlayServiceActive
+        if ((!locked && !overlayOn) || PlatformStore.isPeekActivityActive) {
             hideLockOverlay()
             return
         }
@@ -229,27 +233,30 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         lastFrameNs = frameTimeNanos
         lastLockDrawNs = frameTimeNanos
 
-        if (CatPrefs.isPlatformClimbEnabled(this)) {
-            val detected = PlatformStore.ledges
-            lockEngine.platforms = if (detected.isNotEmpty()) {
-                detected
-            } else {
-                if (cachedLockFallback.isEmpty()) {
-                    val w = lockEngine.worldW
-                    val h = lockEngine.worldH
-                    cachedLockFallback = listOf(
-                        PlatformLedge(w * 0.05f, w * 0.95f, h * 0.34f, isNotification = true),
-                        PlatformLedge(w * 0.05f, w * 0.95f, h * 0.43f, isNotification = true),
-                        PlatformLedge(w * 0.14f, w * 0.86f, h * 0.83f, isNotification = false)
-                    )
+        // Khi mo khoa va CatOverlayService dang chay -> ve dung sharedEngine (khong step trung!)
+        // Khi khoa may -> dung lockEngine rieng cho man hinh khoa / AOD
+        if (locked) {
+            if (CatPrefs.isPlatformClimbEnabled(this)) {
+                val detected = PlatformStore.ledges
+                lockEngine.platforms = if (detected.isNotEmpty()) {
+                    detected
+                } else {
+                    if (cachedLockFallback.isEmpty()) {
+                        val w = lockEngine.worldW
+                        val h = lockEngine.worldH
+                        cachedLockFallback = listOf(
+                            PlatformLedge(w * 0.05f, w * 0.95f, h * 0.34f, isNotification = true),
+                            PlatformLedge(w * 0.05f, w * 0.95f, h * 0.43f, isNotification = true),
+                            PlatformLedge(w * 0.14f, w * 0.86f, h * 0.83f, isNotification = false)
+                        )
+                    }
+                    cachedLockFallback
                 }
-                cachedLockFallback
+            } else {
+                lockEngine.platforms = emptyList()
             }
-        } else {
-            lockEngine.platforms = emptyList()
+            lockEngine.step(dt)
         }
-
-        lockEngine.step(dt)
         lockView?.invalidate()
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -257,6 +264,15 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
     private inner class LockCatView(context: Context) : View(context) {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
+            val locked = keyguardManager?.isKeyguardLocked == true
+            if (!locked && PlatformStore.overlayServiceActive) {
+                val se = PlatformStore.sharedEngine
+                val sr = PlatformStore.sharedRenderer
+                if (se != null && sr != null) {
+                    sr.drawCat(canvas, se, se.x, se.y, showGroundShadow = true)
+                    return
+                }
+            }
             lockRenderer.drawCat(canvas, lockEngine, lockEngine.x, lockEngine.y, showGroundShadow = true)
         }
     }

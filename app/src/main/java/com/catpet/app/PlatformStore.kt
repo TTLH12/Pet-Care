@@ -45,6 +45,16 @@ object PlatformStore {
     @Volatile
     var latestChatBubble: PlatformLedge? = null
 
+    // Tham chieu nhe de lop TYPE_ACCESSIBILITY_OVERLAY ve de len TREN thanh thong bao & bong bong chat
+    @Volatile
+    var sharedEngine: CatEngine? = null
+
+    @Volatile
+    var sharedRenderer: CatCanvasRenderer? = null
+
+    @Volatile
+    var overlayServiceActive: Boolean = false
+
     fun update(newLedges: List<PlatformLedge>) {
         // Loc trung lap gan nhau theo truc Y de tranh chong cheo qua day
         val sorted = newLedges.sortedBy { it.top }
