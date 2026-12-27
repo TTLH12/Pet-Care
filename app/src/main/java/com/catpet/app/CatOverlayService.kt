@@ -277,18 +277,10 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         layoutParams = null
     }
 
-    private var lastDrawNs = 0L
-
     override fun doFrame(frameTimeNanos: Long) {
         if (!isScreenOn) return
-        // Giam tai IPC/GPU tren may yeu: cap render ~40fps (van rat muot), bo qua frame qua sat
-        if (lastDrawNs != 0L && (frameTimeNanos - lastDrawNs) < 22_000_000L) {
-            Choreographer.getInstance().postFrameCallback(this)
-            return
-        }
-        val dt = if (lastFrameNs == 0L) 0.025f else (frameTimeNanos - lastFrameNs) / 1_000_000_000f
+        val dt = if (lastFrameNs == 0L) 0.016f else (frameTimeNanos - lastFrameNs) / 1_000_000_000f
         lastFrameNs = frameTimeNanos
-        lastDrawNs = frameTimeNanos
 
         engine.platforms = if (CatPrefs.isPlatformClimbEnabled(this)) PlatformStore.ledges else emptyList()
         // Tu dong ne ban phim khi nguoi dung dang go + tam bat xuyen cham 100% khi ban phim mo!
@@ -375,8 +367,11 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             if (isInteractiveMode) {
-                val drawX = width * 0.5f
-                val drawY = height * 0.78f + engine.altitude
+                val winLp = this@CatOverlayService.layoutParams
+                val subX = if (winLp != null) (engine.x - winLp.width * 0.5f) - winLp.x else 0f
+                val subY = if (winLp != null) (engine.y - engine.altitude - winLp.height * 0.78f) - winLp.y else 0f
+                val drawX = width * 0.5f + subX
+                val drawY = height * 0.78f + subY + engine.altitude
                 renderer.drawCat(canvas, engine, drawX, drawY, showGroundShadow = true)
             } else {
                 renderer.drawCat(canvas, engine, engine.x, engine.y, showGroundShadow = true)

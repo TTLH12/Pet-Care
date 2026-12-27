@@ -209,9 +209,8 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         }
         val interactive = powerManager?.isInteractive == true
         isScreenOn = interactive
-        // Khi man hinh toi/AOD thi giam nhip ve xuong ~20fps cho do ton pin nhung meo van di muot!
-        val minGapNs = if (interactive) 26_000_000L else 50_000_000L
-        if (lastLockDrawNs != 0L && (frameTimeNanos - lastLockDrawNs) < minGapNs) {
+        // Man hinh sang: chay full VSync 60fps muot tuyet doi! Man hinh toi/AOD: ~30fps deu (chia het 60Hz, khong giat)
+        if (!interactive && lastLockDrawNs != 0L && (frameTimeNanos - lastLockDrawNs) < 31_000_000L) {
             Choreographer.getInstance().postFrameCallback(this)
             return
         }
