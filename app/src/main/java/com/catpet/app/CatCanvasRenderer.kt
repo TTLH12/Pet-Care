@@ -143,7 +143,7 @@ class CatCanvasRenderer {
 
         val isBunny = species == CatPrefs.SPECIES_BUNNY
         val trotBounce = if (engine.gaitAmp > 0.05f) {
-            if (isBunny) abs(sin(engine.gaitPhase * 0.85f)) * 10.5f * engine.gaitAmp
+            if (isBunny) abs(sin(engine.gaitPhase * 0.58f)) * 10.5f * engine.gaitAmp
             else abs(sin(engine.gaitPhase)) * ((if (species == CatPrefs.SPECIES_CAT) 4.8f else 3.4f) + zoom * 1.6f) * engine.gaitAmp
         } else 0f
         val danceBob = if (engine.danceBlend > 0.05f) abs(sin(engine.totalTime * 7.8f)) * 8.5f * engine.danceBlend else 0f
@@ -417,7 +417,7 @@ class CatCanvasRenderer {
         val hy = engine.headYaw
         val earSpread = 10.6f
         val earBaseY = -9.5f
-        val bunnyHopTilt = if (species == CatPrefs.SPECIES_BUNNY && engine.gaitAmp > 0.1f) abs(sin(engine.gaitPhase * 0.85f)) * 0.42f * engine.gaitAmp else 0f
+        val bunnyHopTilt = if (species == CatPrefs.SPECIES_BUNNY && engine.gaitAmp > 0.1f) abs(sin(engine.gaitPhase * 0.58f)) * 0.42f * engine.gaitAmp else 0f
         val flatten = max(max(engine.heldBlend * 0.25f, engine.startleBlend * 0.35f), engine.tripBlend * 0.45f + engine.zoomiesBlend * 0.28f + bunnyHopTilt) + engine.napBlend * 0.18f
 
         // Tai trai
@@ -494,7 +494,7 @@ class CatCanvasRenderer {
         } else if (species == CatPrefs.SPECIES_BUNNY && engine.tripBlend < 0.15f && engine.rollBlend < 0.15f) {
             // Tho: nhay lo co dong bo 2 chan truoc cung nhau, 2 chan sau ngan dap sau + khi ngoi thu tron gon!
             val dir = if (yaw >= 0f) 1f else -1f
-            val hopCycle = sin(engine.gaitPhase * 0.85f)
+            val hopCycle = sin(engine.gaitPhase * 0.58f)
             val hopping = engine.gaitAmp > 0.08f
             if (!isFront) {
                 // Ban chan sau to det, ngan gon hon chan truoc, dap ra sau khi bat nhay
@@ -509,7 +509,7 @@ class CatCanvasRenderer {
                 }
             } else {
                 // 2 chan truoc nho, xep gon gan nhau duoi cam va cung dua ra truoc khi nhay!
-                val reach = if (hopping) -cos(engine.gaitPhase * 0.85f) * 5.2f * engine.gaitAmp else 0f
+                val reach = if (hopping) -cos(engine.gaitPhase * 0.58f) * 5.2f * engine.gaitAmp else 0f
                 val footLift = if (hopping) max(0f, hopCycle) * 7.8f * engine.gaitAmp else 0f
                 px = hipX + dir * (2.2f + reach)
                 py = -2.2f - footLift
@@ -642,7 +642,7 @@ class CatCanvasRenderer {
         val hy = engine.headYaw
         val earSpread = 10.6f
         val earBaseY = -9.5f
-        val bunnyHopTilt = if (species == CatPrefs.SPECIES_BUNNY && engine.gaitAmp > 0.1f) abs(sin(engine.gaitPhase * 0.85f)) * 0.42f * engine.gaitAmp else 0f
+        val bunnyHopTilt = if (species == CatPrefs.SPECIES_BUNNY && engine.gaitAmp > 0.1f) abs(sin(engine.gaitPhase * 0.58f)) * 0.42f * engine.gaitAmp else 0f
         val flatten = max(max(engine.heldBlend * 0.25f, engine.startleBlend * 0.35f), engine.tripBlend * 0.45f + engine.zoomiesBlend * 0.28f + bunnyHopTilt) + engine.napBlend * 0.18f
 
         val lx = -earSpread * cos(hy * 0.55f) - hy * 2.2f
