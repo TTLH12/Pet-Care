@@ -1,0 +1,678 @@
+package com.catpet.app
+
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+
+/**
+ * Ve chu meo den sticker voi vien trang cat be lien mach (dual-pass fill-and-stroke union).
+ * Ve 1 lop vien trang day -> de lop den dac cung hinh len tren -> KHONG CO duong noi ben trong,
+ * rat muot va cuc nhe pin tren Android Canvas goc.
+ */
+class CatCanvasRenderer {
+
+    private val detailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val earInnerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#F4A4B4")
+        style = Paint.Style.FILL
+    }
+    private val blushPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(95, 255, 145, 170)
+        style = Paint.Style.FILL
+    }
+    private val nosePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#F29EB0")
+        style = Paint.Style.FILL
+    }
+
+    var bodyColor: Int = Color.parseColor("#131318")
+        set(value) {
+            field = value
+            blackPaint.color = value
+            val lum = (Color.red(value) * 0.299f + Color.green(value) * 0.587f + Color.blue(value) * 0.114f)
+            whitePaint.color = if (lum > 195f) Color.parseColor("#2A2A32") else Color.WHITE
+        }
+
+    private fun spotColorFor(body: Int): Int = when (body) {
+        CatPrefs.CAT_BLACK -> Color.parseColor("#2C2D3A")
+        CatPrefs.CAT_ORANGE -> Color.parseColor("#C25A1A")
+        CatPrefs.CAT_CREAM -> Color.parseColor("#D49E6A")
+        CatPrefs.CAT_GRAY -> Color.parseColor("#474B59")
+        CatPrefs.CAT_PINK -> Color.parseColor("#C96F8B")
+        else -> Color.argb(70, 255, 255, 255)
+    }
+
+    private fun bellyColorFor(body: Int): Int = when (body) {
+        CatPrefs.CAT_BLACK -> Color.parseColor("#353647")
+        CatPrefs.CAT_ORANGE -> Color.parseColor("#FCE6CE")
+        CatPrefs.CAT_CREAM -> Color.parseColor("#FFFDF7")
+        CatPrefs.CAT_GRAY -> Color.parseColor("#DCE0EA")
+        CatPrefs.CAT_PINK -> Color.parseColor("#FBE4EC")
+        else -> Color.argb(55, 255, 255, 255)
+    }
+    private val stickerWhiteColor = Color.WHITE
+    private val shadowFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(58, 0, 0, 0)
+        style = Paint.Style.FILL
+    }
+    private val rimShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(46, 0, 0, 0)
+        style = Paint.Style.FILL_AND_STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val whitePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = stickerWhiteColor
+        style = Paint.Style.FILL_AND_STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val blackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#131318")
+        style = Paint.Style.FILL
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val eyePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val pupilPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#101014")
+        style = Paint.Style.FILL
+    }
+    private val glintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#FFFDF2")
+        style = Paint.Style.FILL
+    }
+    private val particlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.CENTER
+        style = Paint.Style.FILL
+    }
+    private val tailStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    private val tmpPath = Path()
+    private val earPath = Path()
+    private val tailPath = Path()
+    private val tmpRect = RectF()
+    private val eyeRect = RectF()
+
+    var eyeColor: Int = CatPrefs.COLOR_GOLD
+
+    fun drawCat(
+        canvas: Canvas,
+        engine: CatEngine,
+        drawOriginX: Float = engine.x,
+        drawOriginY: Float = engine.y,
+        showGroundShadow: Boolean = true
+    ) {
+        val u = engine.unitScale
+        val outlinePx = 4.3f * u
+
+        // Tinh toan toan bo toa do khop xuong tai day (khong gian noi bo)
+        val yaw = engine.bodyYaw
+        val facingSign = if (yaw >= 0f) 1f else -1f
+        val sit = engine.sitBlend
+        val nap = engine.napBlend
+        val stretch = engine.stretchBlend
+        val held = engine.heldBlend
+        val trip = engine.tripBlend
+        val roll = engine.rollBlend
+        val zoom = engine.zoomiesBlend
+        val breathe = sin(engine.breathePhase) * (if (nap > 0.5f) 1.5f else 0.9f)
+
+        val trotBounce = if (engine.gaitAmp > 0.05f) abs(sin(engine.gaitPhase)) * (3.1f + zoom * 1.4f) * engine.gaitAmp else 0f
+
+        // Hong & nguc (dang gon, day dan can doi - khong qua dai hay qua map!)
+        var hipX = CatEngine.lerp(-10.8f * yaw, -4.8f * yaw, sit) * (1f - held)
+        hipX += zoom * (-facingSign * 3.8f)
+        hipX += trip * (-facingSign * 2.6f)
+
+        var hipY = CatEngine.lerp(-24.8f - trotBounce, -15.2f, sit)
+        hipY = CatEngine.lerp(hipY, -16.5f, held)
+        hipY = CatEngine.lerp(hipY, -12.8f + breathe * 0.35f, nap)
+        hipY = CatEngine.lerp(hipY, -28.0f, stretch)
+        hipY = CatEngine.lerp(hipY, -26.8f, trip) // mong hoi nhon len khi vap te!
+        hipY = CatEngine.lerp(hipY, -12.5f + sin(engine.totalTime * 5f) * 1.4f, roll)
+
+        var chestX = CatEngine.lerp(10.2f * yaw, 4.2f * yaw, sit) * (1f - held) + stretch * facingSign * 8.5f
+        chestX += zoom * (facingSign * 4.2f)
+        chestX += trip * (facingSign * 5.2f)
+
+        var chestY = CatEngine.lerp(-25.8f - trotBounce * 0.8f, -32.2f, sit) + breathe * 0.45f
+        chestY = CatEngine.lerp(chestY, -33.2f, held)
+        chestY = CatEngine.lerp(chestY, -12.0f + breathe * 0.65f, nap)
+        chestY = CatEngine.lerp(chestY, -14.8f, stretch)
+        chestY = CatEngine.lerp(chestY, -11.0f, trip)
+        chestY = CatEngine.lerp(chestY, -13.8f + cos(engine.totalTime * 5f) * 1.4f, roll)
+
+        val hipRx = CatEngine.lerp(15.2f, 17.8f, max(max(sit, nap), roll)) - held * 1.1f + zoom * 0.8f
+        val hipRy = CatEngine.lerp(14.2f, 14.6f, max(sit, nap)) - nap * 1.6f - roll * 1.0f
+        val chestRx = CatEngine.lerp(14.0f, 14.6f, sit) + breathe * 0.45f + nap * 1.6f + roll * 1.8f + trip * 1.4f
+        val chestRy = CatEngine.lerp(13.2f, 13.8f, sit) + breathe * 0.45f - nap * 0.9f - roll * 0.9f - trip * 1.0f
+
+        // Dau meo (ngoi sat co hon cho dang compact de thuong)
+        var headX = chestX + engine.headYaw * 6.0f * (1f - held * 0.6f) + nap * facingSign * 4.2f + stretch * facingSign * 3.2f
+        headX += trip * facingSign * 6.5f
+        headX += roll * sin(engine.totalTime * 4.2f) * 3.2f
+        var headY = (chestY - 17.8f) - trotBounce * 0.3f + breathe * 0.35f
+        headY = CatEngine.lerp(headY, -47.8f, held)
+        headY = CatEngine.lerp(headY, -19.2f + breathe * 0.45f, nap)
+        headY = CatEngine.lerp(headY, -24.5f, stretch)
+        headY = CatEngine.lerp(headY, -15.2f, trip)
+        headY = CatEngine.lerp(headY, -20.0f + abs(sin(engine.totalTime * 4.2f)) * 2.2f, roll)
+        headY += zoom * 3.6f
+
+        // Duong duoi Bezier muot
+        buildTailPath(engine, tailPath)
+
+        // Hinh 4 chan (khop 2 doan mem mai)
+        val stride = 10.5f * engine.gaitAmp
+        val lift = 6.2f * engine.gaitAmp
+
+        // 1. Ground shadow duoi chan
+        if (showGroundShadow && held < 0.8f) {
+            val altFactor = (1f - (engine.altitude / (140f * u)).coerceIn(0f, 0.72f))
+            val shadowRx = (26f + abs(yaw) * 6f + nap * 5f + stretch * 9f) * u * altFactor * (1f - held)
+            val shadowRy = 6.5f * u * altFactor * (1f - held)
+            shadowFill.alpha = (54 * altFactor * (1f - held)).toInt()
+            tmpRect.set(
+                drawOriginX - shadowRx,
+                drawOriginY - shadowRy + 2f * u,
+                drawOriginX + shadowRx,
+                drawOriginY + shadowRy + 2f * u
+            )
+            canvas.drawOval(tmpRect, shadowFill)
+        }
+
+        // Bat dau transform co ban (KHONG xoay ca model cho te/lan/chay - chi dung khop that!)
+        canvas.save()
+        canvas.translate(drawOriginX, drawOriginY - engine.altitude)
+        if (held > 0.05f) {
+            canvas.translate(0f, -48f * u)
+            canvas.rotate(Math.toDegrees((engine.holdSwing * 0.75f).toDouble()).toFloat())
+            canvas.translate(0f, 48f * u)
+        }
+        canvas.scale(u * engine.squashX, u * engine.squashY)
+
+        // ---------- PASS 0: BONG NHE PHIA SAU VIEN STICKER ----------
+        canvas.save()
+        canvas.translate(0f, 2.2f)
+        rimShadowPaint.strokeWidth = outlinePx / u * 2f + 1.8f
+        drawSilhouetteGeometry(
+            canvas, engine, rimShadowPaint, true, 14.2f,
+            hipX, hipY, hipRx, hipRy, chestX, chestY, chestRx, chestRy,
+            headX, headY, yaw, facingSign, sit, nap, stretch, held, stride, lift
+        )
+        canvas.restore()
+
+        // ---------- PASS 1: VIEN TRANG CAT BE LIEN MACH ----------
+        whitePaint.strokeWidth = (outlinePx / u) * 2f
+        drawSilhouetteGeometry(
+            canvas, engine, whitePaint, true, (outlinePx / u) * 2f + 6.8f,
+            hipX, hipY, hipRx, hipRy, chestX, chestY, chestRx, chestRy,
+            headX, headY, yaw, facingSign, sit, nap, stretch, held, stride, lift
+        )
+
+        // ---------- PASS 2: THAN DEN DAC (xoa het moi ranh noi ben trong!) ----------
+        drawSilhouetteGeometry(
+            canvas, engine, blackPaint, false, 6.8f,
+            hipX, hipY, hipRx, hipRy, chestX, chestY, chestRx, chestRy,
+            headX, headY, yaw, facingSign, sit, nap, stretch, held, stride, lift
+        )
+
+        // ---------- PASS 2.5: CHI TIET LONG (tach lop sach se, khong de len nhau) ----------
+        drawFurDetails(
+            canvas, engine,
+            hipX, hipY, hipRx, hipRy, chestX, chestY, chestRx, chestRy,
+            headX, headY, yaw, facingSign, sit, nap, held
+        )
+
+        // ---------- PASS 3: DOI MAT 3D & BIEU CAM ----------
+        drawEyes(canvas, engine, headX, headY)
+
+        // ---------- PASS 4: HAT ZZZ / TIM / SPARK ----------
+        drawParticles(canvas, engine)
+
+        canvas.restore()
+    }
+
+    private fun buildTailPath(engine: CatEngine, out: Path) {
+        out.reset()
+        val tx = engine.tailX
+        val ty = engine.tailY
+        out.moveTo(tx[0], ty[0])
+        for (i in 1 until 7) {
+            val mx = (tx[i] + tx[i + 1]) * 0.5f
+            val my = (ty[i] + ty[i + 1]) * 0.5f
+            out.quadTo(tx[i], ty[i], mx, my)
+        }
+        out.lineTo(tx[7], ty[7])
+    }
+
+    private fun drawSilhouetteGeometry(
+        canvas: Canvas,
+        engine: CatEngine,
+        paint: Paint,
+        isOutline: Boolean,
+        tailWidth: Float,
+        hipX: Float, hipY: Float, hipRx: Float, hipRy: Float,
+        chestX: Float, chestY: Float, chestRx: Float, chestRy: Float,
+        headX: Float, headY: Float,
+        yaw: Float, facingSign: Float,
+        sit: Float, nap: Float, stretch: Float, held: Float,
+        stride: Float, lift: Float
+    ) {
+        // 1. Duoi lo xo 8 dot
+        tailStrokePaint.color = paint.color
+        tailStrokePaint.strokeWidth = tailWidth
+        canvas.drawPath(tailPath, tailStrokePaint)
+        // Chi ve chop duoi & van duoi ngay trong lop duoi -> than meo tu che dung thu tu chieu sau!
+        if (!isOutline) {
+            detailPaint.style = Paint.Style.FILL
+            detailPaint.color = bellyColorFor(bodyColor)
+            canvas.drawCircle(engine.tailX[7], engine.tailY[7], 3.1f, detailPaint)
+            detailPaint.color = spotColorFor(bodyColor)
+            canvas.drawCircle(engine.tailX[5], engine.tailY[5], 2.7f, detailPaint)
+        }
+
+        // 2. 4 chan (khi khong ngu tron)
+        if (nap < 0.85f) {
+            val legStroke = if (isOutline) (paint.strokeWidth + 6.9f) else 6.9f
+            tailStrokePaint.color = paint.color
+            tailStrokePaint.strokeWidth = legStroke
+
+            val phase = engine.gaitPhase
+            // Back left & right
+            val backBaseX = hipX - 2f * yaw
+            val backBaseY = hipY + 4f
+            drawLeg(canvas, backBaseX - 5f * (1f - abs(yaw) * 0.4f), backBaseY, phase + 1.15f * Math.PI.toFloat(), stride, lift, yaw, sit, held, stretch, false, engine, isOutline = isOutline)
+            drawLeg(canvas, backBaseX + 5f * (1f - abs(yaw) * 0.4f), backBaseY, phase + 0.15f * Math.PI.toFloat(), stride, lift, yaw, sit, held, stretch, false, engine, isOutline = isOutline)
+
+            // Front left & right
+            val frontBaseX = chestX + 2f * yaw
+            val frontBaseY = chestY + 6f
+            drawLeg(canvas, frontBaseX - 5.5f * (1f - abs(yaw) * 0.35f), frontBaseY, phase + Math.PI.toFloat(), stride, lift, yaw, sit, held, stretch, true, engine, isNear = false, isOutline = isOutline)
+            drawLeg(canvas, frontBaseX + 5.5f * (1f - abs(yaw) * 0.35f), frontBaseY, phase, stride, lift, yaw, sit, held, stretch, true, engine, isNear = true, isOutline = isOutline)
+        }
+
+        // 3. Khung than (hong + nguc + bung/lung uon cong)
+        tmpRect.set(hipX - hipRx, hipY - hipRy, hipX + hipRx, hipY + hipRy)
+        canvas.drawOval(tmpRect, paint)
+
+        tmpRect.set(chestX - chestRx, chestY - chestRy, chestX + chestRx, chestY + chestRy)
+        canvas.drawOval(tmpRect, paint)
+
+        // Noi mem lung va bung giua hong & nguc (khi dung thang/bi be thi dung khoi oval tron de KHONG bi xoan lo trang o nguc!)
+        if (held > 0.1f || abs(chestX - hipX) < 11f) {
+            val midTop = min(chestY - chestRy * 0.5f, hipY - hipRy * 0.5f)
+            val midBot = max(chestY + chestRy * 0.5f, hipY + hipRy * 0.5f)
+            val bodyW = max(hipRx, chestRx) * 0.96f
+            tmpRect.set((hipX + chestX) * 0.5f - bodyW, midTop, (hipX + chestX) * 0.5f + bodyW, midBot)
+            canvas.drawRoundRect(tmpRect, bodyW * 0.85f, bodyW * 0.85f, paint)
+        } else {
+            val midX = (hipX + chestX) * 0.5f
+            val topY = (hipY - hipRy + chestY - chestRy) * 0.5f - engine.backArch * 10f
+            val botY = (hipY + hipRy + chestY + chestRy) * 0.5f + sit * 3.5f - engine.backArch * 4.5f
+            tmpPath.reset()
+            tmpPath.moveTo(hipX, hipY - hipRy * 0.85f)
+            tmpPath.quadTo(midX, topY, chestX, chestY - chestRy * 0.85f)
+            tmpPath.lineTo(chestX, chestY + chestRy * 0.85f)
+            tmpPath.quadTo(midX, botY, hipX, hipY + hipRy * 0.85f)
+            tmpPath.close()
+            canvas.drawPath(tmpPath, paint)
+        }
+
+        // Co meo ngan noi nguc & dau
+        tmpPath.reset()
+        tmpPath.moveTo(chestX - 8.5f, chestY - 2f)
+        tmpPath.lineTo(headX - 8.5f, headY + 4f)
+        tmpPath.lineTo(headX + 8.5f, headY + 4f)
+        tmpPath.lineTo(chestX + 8.5f, chestY - 2f)
+        tmpPath.close()
+        canvas.drawPath(tmpPath, paint)
+
+        // 4. Dau & doi tai co goc nghieng + giat tai doc lap
+        canvas.save()
+        canvas.translate(headX, headY)
+        canvas.rotate(Math.toDegrees(engine.headTilt.toDouble()).toFloat())
+
+        // Tai (parallax theo headYaw)
+        val hy = engine.headYaw
+        val earSpread = 10.6f
+        val earBaseY = -9.5f
+        val flatten = max(max(engine.heldBlend * 0.25f, engine.startleBlend * 0.35f), engine.tripBlend * 0.45f + engine.zoomiesBlend * 0.28f) + engine.napBlend * 0.18f
+
+        // Tai trai
+        val lx = -earSpread * cos(hy * 0.55f) - hy * 2.2f
+        val lRot = -18f + engine.earTwitchL * 14f - flatten * 24f - hy * 8f
+        drawEar(canvas, lx, earBaseY, lRot, paint, isLeft = true)
+
+        // Tai phai
+        val rx = earSpread * cos(hy * 0.55f) - hy * 2.2f
+        val rRot = 18f - engine.earTwitchR * 14f + flatten * 24f - hy * 8f
+        drawEar(canvas, rx, earBaseY, rRot, paint, isLeft = false)
+
+        // Khuon mat hoi bau binh hai ma (chuan phong cach meo cute)
+        val headRx = 18.2f
+        val headRy = 15.2f
+        tmpRect.set(-headRx, -headRy, headRx, headRy)
+        canvas.drawOval(tmpRect, paint)
+        tmpRect.set(-headRx * 1.03f, -1.5f, headRx * 1.03f, headRy * 0.96f)
+        canvas.drawOval(tmpRect, paint)
+
+        canvas.restore()
+    }
+
+    private fun drawEar(canvas: Canvas, cx: Float, cy: Float, angleDeg: Float, paint: Paint, isLeft: Boolean) {
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.rotate(angleDeg)
+        // Lat truc X sach se de tai trai/phai doi xung hoan hao, khong bi xoan path
+        if (isLeft) canvas.scale(-1f, 1f)
+        earPath.reset()
+        earPath.moveTo(-6.4f, 4.5f)
+        earPath.quadTo(-4.8f, -10.5f, 0.8f, -14.2f)
+        earPath.quadTo(5.6f, -10.0f, 6.4f, 4.5f)
+        earPath.close()
+        canvas.drawPath(earPath, paint)
+        canvas.restore()
+    }
+
+    private fun drawLeg(
+        canvas: Canvas,
+        hipX: Float, hipY: Float,
+        phase: Float,
+        stride: Float, lift: Float,
+        yaw: Float, sit: Float, held: Float, stretch: Float,
+        isFront: Boolean,
+        engine: CatEngine,
+        isNear: Boolean = false,
+        isOutline: Boolean = false
+    ) {
+        var px = hipX
+        var py = -2.2f // cham dat
+
+        if (held > 0.1f) {
+            // Chan buong tu nhien & lac nhe de thuong
+            val sway = sin(engine.totalTime * 5.8f + phase) * 2.6f * held
+            val spread = if (isFront) 1.4f else 2.2f
+            val sideSign = if (hipX < 0f) -1f else 1f
+            px = hipX + sideSign * spread + sway
+            py = hipY + (if (isFront) 13f else 15.5f)
+        } else if (engine.tripBlend > 0.15f) {
+            // Vap te: 2 chan truoc duoi phang ve truoc, 2 chan sau bat nhe hoi cao
+            val dir = if (yaw >= 0) 1f else -1f
+            if (isFront) {
+                px = hipX + dir * (13f * engine.tripBlend)
+                py = -2.0f
+            } else {
+                px = hipX - dir * (4f * engine.tripBlend)
+                py = -3.5f - sin(engine.totalTime * 12f + phase) * 2.5f * engine.tripBlend
+            }
+        } else if (engine.rollBlend > 0.15f) {
+            // Lan choi: 2 chan truoc gio len quay quay nhe trong khong khi!
+            val wave = sin(engine.totalTime * 7.5f + phase)
+            if (isFront) {
+                px = hipX + (if (isNear) 5f else -5f) + wave * 3.5f
+                py = hipY - 12.5f * engine.rollBlend + abs(wave) * 3.0f
+            } else {
+                px = hipX + (if (yaw >= 0) 1f else -1f) * 6f
+                py = -3.2f
+            }
+        } else if (stretch > 0.2f && isFront) {
+            px = hipX + (if (yaw >= 0) 1f else -1f) * 14f * stretch
+            py = -2.2f
+        } else if (sit > 0.5f && !isFront) {
+            // Chan sau co lai tron gon vao hong
+            px = hipX - (if (yaw >= 0) 1f else -1f) * 4f
+            py = -4.2f
+        } else {
+            val s = sin(phase)
+            val c = -cos(phase)
+            // Nhan voi facingSign de khi di sang trai chan buoc dung chieu (khong bi di giat lui / moonwalk!)
+            val dir = if (yaw >= 0f) 1f else -1f
+            val climbingVertical = abs(engine.vy) > abs(engine.vx) * 1.15f && engine.gaitAmp > 0.1f
+            val horizScale = when {
+                climbingVertical -> 0.38f
+                abs(yaw) < 0.25f -> 0.45f
+                else -> 1f
+            }
+            val liftScale = if (climbingVertical) 1.28f else 1f
+            px = hipX + c * stride * dir * horizScale
+            py = -2.2f - max(0f, s).pow(1.1f) * lift * liftScale
+        }
+
+        // Dong tac rua mat (groom), vo nghich (play swat), hoac go go vao app (tapBlend)
+        if (isFront && isNear) {
+            if (engine.groomBlend > 0.05f) {
+                val gWave = sin(engine.groomPhase)
+                px = CatEngine.lerp(px, hipX + (if (engine.headYaw >= 0) 1f else -1f) * (8f + gWave * 2f), engine.groomBlend)
+                py = CatEngine.lerp(py, -34f + abs(gWave) * 5f, engine.groomBlend)
+            }
+            if (engine.swatBlend > 0.05f) {
+                val sWave = sin(engine.swatPhase)
+                px = CatEngine.lerp(px, hipX + (if (engine.headYaw >= 0) 1f else -1f) * (16f + sWave * 6f), engine.swatBlend)
+                py = CatEngine.lerp(py, -26f - sWave * 7f, engine.swatBlend)
+            }
+            if (engine.tapBlend > 0.05f) {
+                val tWave = abs(sin(engine.swatPhase))
+                val dir = if (engine.headYaw >= 0) 1f else -1f
+                px = CatEngine.lerp(px, hipX + dir * (17f + tWave * 3f), engine.tapBlend)
+                py = CatEngine.lerp(py, -3.5f - tWave * 11.5f, engine.tapBlend)
+            }
+        }
+
+        canvas.drawLine(hipX, hipY, px, py, tailStrokePaint)
+        if (!isOutline && held < 0.85f) {
+            // Tat chan mau sang dong bo voi mang nguc
+            detailPaint.style = Paint.Style.FILL
+            detailPaint.color = bellyColorFor(bodyColor)
+            canvas.drawCircle(px, py, 2.75f, detailPaint)
+        }
+    }
+
+    private fun drawFurDetails(
+        canvas: Canvas,
+        engine: CatEngine,
+        hipX: Float, hipY: Float, hipRx: Float, hipRy: Float,
+        chestX: Float, chestY: Float, chestRx: Float, chestRy: Float,
+        headX: Float, headY: Float,
+        yaw: Float, facingSign: Float,
+        sit: Float, nap: Float, held: Float
+    ) {
+        val spotColor = spotColorFor(bodyColor)
+        val bellyColor = bellyColorFor(bodyColor)
+
+        detailPaint.style = Paint.Style.FILL
+
+        // 1. Mang nguc/bung gon gang (chi nam o phan bung thap, khong de len co hay dom)
+        if (nap < 0.65f) {
+            val frontAlpha = ((1f - abs(yaw) * 0.65f) * 235).toInt().coerceIn(85, 235)
+            detailPaint.color = bellyColor
+            detailPaint.alpha = frontAlpha
+            val bx = chestX + yaw * 3.8f * (1f - held * 0.8f)
+            val by = chestY + 4.8f + sit * 1.4f
+            val brx = chestRx * (0.36f + held * 0.14f)
+            val bry = chestRy * (0.44f + sit * 0.08f)
+            tmpRect.set(bx - brx, by - bry, bx + brx, by + bry)
+            canvas.drawOval(tmpRect, detailPaint)
+            detailPaint.alpha = 255
+        }
+
+        // 2. Dom lung & hong: CHI hien khi nhin nghieng (|yaw| > 0.32) va mo dan khi xoay thang de KHONG bao gio chong len bung!
+        val sideVis = ((abs(yaw) - 0.32f) / 0.45f).coerceIn(0f, 1f) * (1f - held)
+        if (sideVis > 0.08f && nap < 0.7f) {
+            detailPaint.color = spotColor
+            detailPaint.alpha = (sideVis * 220).toInt().coerceIn(0, 220)
+            val hipSpotX = hipX - facingSign * hipRx * 0.32f
+            val hipSpotY = hipY - hipRy * 0.38f
+            tmpRect.set(hipSpotX - 4.8f, hipSpotY - 3.4f, hipSpotX + 4.8f, hipSpotY + 3.4f)
+            canvas.drawOval(tmpRect, detailPaint)
+
+            val span = abs(chestX - hipX)
+            if (span > 16f) {
+                val midSpotX = (hipX + chestX) * 0.5f
+                val midSpotY = (hipY + chestY) * 0.5f - max(hipRy, chestRy) * 0.48f
+                tmpRect.set(midSpotX - 3.8f, midSpotY - 2.7f, midSpotX + 3.8f, midSpotY + 2.7f)
+                canvas.drawOval(tmpRect, detailPaint)
+            }
+            detailPaint.alpha = 255
+        }
+
+        // 3. Tai trong hong phan + soc tran nho + mui & ma hong (xoay dong bo theo dau)
+        canvas.save()
+        canvas.translate(headX, headY)
+        canvas.rotate(Math.toDegrees(engine.headTilt.toDouble()).toFloat())
+
+        val hy = engine.headYaw
+        val earSpread = 10.6f
+        val earBaseY = -9.5f
+        val flatten = max(max(engine.heldBlend * 0.25f, engine.startleBlend * 0.35f), engine.tripBlend * 0.45f + engine.zoomiesBlend * 0.28f) + engine.napBlend * 0.18f
+
+        val lx = -earSpread * cos(hy * 0.55f) - hy * 2.2f
+        val lRot = -18f + engine.earTwitchL * 14f - flatten * 24f - hy * 8f
+        drawEarInner(canvas, lx, earBaseY, lRot, isLeft = true)
+
+        val rx = earSpread * cos(hy * 0.55f) - hy * 2.2f
+        val rRot = 18f - engine.earTwitchR * 14f + flatten * 24f - hy * 8f
+        drawEarInner(canvas, rx, earBaseY, rRot, isLeft = false)
+
+        // Soc tabby nho gon o giua tran (khong cham tai hay mat)
+        if (abs(hy) < 0.78f) {
+            detailPaint.color = spotColor
+            detailPaint.alpha = ((1f - abs(hy) * 0.6f) * 210).toInt().coerceIn(0, 210)
+            val fhX = -hy * 1.4f
+            tmpRect.set(fhX - 1.1f, -13.0f, fhX + 1.1f, -9.2f)
+            canvas.drawRoundRect(tmpRect, 1.1f, 1.1f, detailPaint)
+            tmpRect.set(fhX - 4.2f, -12.0f, fhX - 2.4f, -9.2f)
+            canvas.drawRoundRect(tmpRect, 0.9f, 0.9f, detailPaint)
+            tmpRect.set(fhX + 2.4f, -12.0f, fhX + 4.2f, -9.2f)
+            canvas.drawRoundRect(tmpRect, 0.9f, 0.9f, detailPaint)
+            detailPaint.alpha = 255
+        }
+
+        // Mui hong nho & ma hong nhe tach biet ro voi mat
+        val faceX = hy * 5.0f + engine.lookX * 1.2f
+        val noseY = 6.2f + engine.headPitch * 3.4f
+        canvas.drawOval(faceX - 2.0f, noseY - 1.15f, faceX + 2.0f, noseY + 1.15f, nosePaint)
+        canvas.drawOval(faceX - 10.2f, noseY - 0.5f, faceX - 5.8f, noseY + 2.1f, blushPaint)
+        canvas.drawOval(faceX + 5.8f, noseY - 0.5f, faceX + 10.2f, noseY + 2.1f, blushPaint)
+
+        canvas.restore()
+    }
+
+    private fun drawEarInner(canvas: Canvas, cx: Float, cy: Float, angleDeg: Float, isLeft: Boolean) {
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.rotate(angleDeg)
+        if (isLeft) canvas.scale(-1f, 1f)
+        earPath.reset()
+        earPath.moveTo(-3.4f, 2.8f)
+        earPath.quadTo(-2.4f, -6.5f, 0.5f, -9.0f)
+        earPath.quadTo(3.2f, -6.2f, 3.4f, 2.8f)
+        earPath.close()
+        canvas.drawPath(earPath, earInnerPaint)
+        canvas.restore()
+    }
+
+    private fun drawEyes(canvas: Canvas, engine: CatEngine, headX: Float, headY: Float) {
+        val hy = engine.headYaw
+        val hp = engine.headPitch
+
+        canvas.save()
+        canvas.translate(headX, headY)
+        canvas.rotate(Math.toDegrees(engine.headTilt.toDouble()).toFloat())
+
+        eyePaint.color = eyeColor
+        val eyeAngles = floatArrayOf(-0.42f, 0.42f)
+        val lookAngleOffset = hy * 0.62f + engine.lookX * 0.16f
+
+        for (baseAng in eyeAngles) {
+            val theta = baseAng + lookAngleOffset
+            // An mat neu xoay khuat qua sau dau
+            if (abs(theta) > 1.25f) continue
+
+            val perspective = cos(theta).coerceAtLeast(0.18f)
+            val ex = sin(theta) * 14.8f
+            val ey = 0.6f + hp * 5.2f + engine.lookY * 2.1f
+            val erx = 4.6f * perspective
+            val ery = 5.0f
+
+            if (engine.blink > 0.65f) {
+                // Mat nham hinh vong cung binh yen (ngu / duoc vuot ve)
+                eyePaint.style = Paint.Style.STROKE
+                eyePaint.strokeWidth = 1.9f
+                val arcDir = if (engine.purrBlend > 0.4f) -1f else 1f // cuoi hay ngu
+                tmpPath.reset()
+                tmpPath.moveTo(ex - erx * 0.9f, ey)
+                tmpPath.quadTo(ex, ey + 2.8f * arcDir, ex + erx * 0.9f, ey)
+                canvas.drawPath(tmpPath, eyePaint)
+                eyePaint.style = Paint.Style.FILL
+            } else {
+                val openH = (1f - engine.blink * 0.92f).coerceAtLeast(0.15f)
+                eyeRect.set(ex - erx, ey - ery * openH, ex + erx, ey + ery * openH)
+                canvas.drawOval(eyeRect, eyePaint)
+
+                // Dong tu co gian theo cam xuc
+                val px = ex + engine.lookX * 1.45f * perspective
+                val py = ey + engine.lookY * 1.1f
+                val prx = (2.15f * engine.pupilScale * perspective).coerceAtLeast(0.8f)
+                val pry = (2.85f * engine.pupilScale * openH).coerceAtLeast(0.8f)
+                eyeRect.set(px - prx, py - pry, px + prx, py + pry)
+                canvas.drawOval(eyeRect, pupilPaint)
+
+                // Cham sang nho cho mat long lanh co hon
+                if (openH > 0.45f) {
+                    canvas.drawCircle(px - prx * 0.42f, py - pry * 0.42f, 0.95f * perspective, glintPaint)
+                }
+            }
+        }
+
+        canvas.restore()
+    }
+
+    private fun drawParticles(canvas: Canvas, engine: CatEngine) {
+        for (p in engine.particles) {
+            val t = (p.life / p.maxLife).coerceIn(0f, 1f)
+            val alpha = (sin(t * Math.PI.toFloat()) * 230).toInt().coerceIn(0, 255)
+            when (p.type) {
+                0 -> {
+                    particlePaint.color = Color.argb(alpha, 255, 240, 175)
+                    particlePaint.textSize = 9f + t * 5f
+                    canvas.drawText("z", p.x, p.y, particlePaint)
+                }
+                1 -> {
+                    particlePaint.color = Color.argb(alpha, 255, 118, 138)
+                    val s = 3.2f + (1f - t) * 1.5f
+                    tmpPath.reset()
+                    tmpPath.moveTo(p.x, p.y + s * 0.6f)
+                    tmpPath.cubicTo(p.x - s * 1.3f, p.y - s * 0.4f, p.x - s * 0.4f, p.y - s * 1.5f, p.x, p.y - s * 0.5f)
+                    tmpPath.cubicTo(p.x + s * 0.4f, p.y - s * 1.5f, p.x + s * 1.3f, p.y - s * 0.4f, p.x, p.y + s * 0.6f)
+                    canvas.drawPath(tmpPath, particlePaint)
+                }
+                2 -> {
+                    particlePaint.color = Color.argb(alpha, 255, 224, 102)
+                    canvas.drawCircle(p.x, p.y, (2.2f * (1f - t)).coerceAtLeast(0.5f), particlePaint)
+                }
+            }
+        }
+    }
+}

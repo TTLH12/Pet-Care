@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pets-Care</string>
+    <string name="wallpaper_name">Pets-Care (Hình nền động)</string>
+    <string name="wallpaper_desc">Chú mèo sticker đi tự do phía sau màn hình khóa và màn hình chính, có thể chơi cùng cuộn len.</string>
+    <string name="notif_channel_name">Pets-Care đang chạy</string>
+    <string name="notif_title">Pets-Care đang dạo chơi</string>
+    <string name="notif_text">Chạm vào Tắt mèo bất cứ lúc nào để ẩn khỏi màn hình.</string>
+    <string name="notif_action_stop">Tắt mèo</string>
+    <string name="accessibility_service_name">Pets-Care - Leo thanh thông báo</string>
+    <string name="accessibility_service_desc">Chỉ đọc vị trí khung các thanh thông báo, nút bấm và thẻ trên màn hình để mèo leo lên đi dạo. Không đọc hay gửi nội dung cá nhân.</string>
+</resources>

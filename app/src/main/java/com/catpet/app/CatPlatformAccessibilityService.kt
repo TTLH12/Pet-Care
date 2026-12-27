@@ -1,0 +1,362 @@
+package com.catpet.app
+
+import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Canvas
+import android.graphics.PixelFormat
+import android.graphics.Rect
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Choreographer
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+
+/**
+ * Dich vu Tro nang (AccessibilityService):
+ * 1. Doc toa do khung cac thanh thong bao / nut bam / the card de meo leo len di dao.
+ * 2. Hien thi meo bang TYPE_ACCESSIBILITY_OVERLAY NGAY TREN MAN HINH KHOA (giai phap cho Samsung One UI 4.1
+ *    khong cho dat Live Wallpaper ben thu 3 rieng cho man hinh khoa).
+ * KHONG doc hay gui du lieu ca nhan ra ngoai.
+ */
+class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.FrameCallback {
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var scanPending = false
+
+    private var windowManager: WindowManager? = null
+    private var keyguardManager: KeyguardManager? = null
+    private var lockView: LockCatView? = null
+    private val lockEngine = CatEngine()
+    private val lockRenderer = CatCanvasRenderer()
+    private var isScreenOn = true
+    private var lastFrameNs = 0L
+    private var lockOverlayShowing = false
+    private var lastScanDoneMs = 0L
+    private var lastLockDrawNs = 0L
+    private var cachedLockFallback: List<PlatformLedge> = emptyList()
+
+    private val scanRunnable = Runnable {
+        scanPending = false
+        scanScreenPlatforms()
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    isScreenOn = false
+                    updateLockOverlayVisibility()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    isScreenOn = true
+                    scheduleScan(220L)
+                    updateLockOverlayVisibility()
+                }
+                Intent.ACTION_USER_PRESENT -> {
+                    updateLockOverlayVisibility()
+                }
+            }
+        }
+    }
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        PlatformStore.serviceConnected = true
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        keyguardManager = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
+
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(screenReceiver, filter)
+        }
+
+        scheduleScan(120L)
+        updateLockOverlayVisibility()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            scheduleScan(260L)
+            updateLockOverlayVisibility()
+        } else if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            scheduleScan(450L)
+            updateLockOverlayVisibility()
+        } else if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED ||
+            event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        ) {
+            // Tranh bao su kien Binder khi nguoi dung cuon/chuyen hieu ung -> luon debounce & gioi han tan suat
+            scheduleScan(650L)
+        }
+    }
+
+    override fun onInterrupt() {
+        hideLockOverlay()
+        PlatformStore.clear()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(scanRunnable)
+        hideLockOverlay()
+        try {
+            unregisterReceiver(screenReceiver)
+        } catch (_: Exception) {
+        }
+        PlatformStore.serviceConnected = false
+        PlatformStore.clear()
+        super.onDestroy()
+    }
+
+    private fun updateLockOverlayVisibility() {
+        val shouldShow = isScreenOn && (keyguardManager?.isKeyguardLocked == true)
+        if (shouldShow && !lockOverlayShowing) {
+            showLockOverlay()
+        } else if (!shouldShow && lockOverlayShowing) {
+            hideLockOverlay()
+        }
+    }
+
+    private fun showLockOverlay() {
+        val wm = windowManager ?: return
+        val dm = resources.displayMetrics
+        lockRenderer.eyeColor = CatPrefs.getEyeColor(this)
+        lockRenderer.bodyColor = CatPrefs.getCatColor(this)
+        lockEngine.speedMultiplier = CatPrefs.getSpeed(this)
+        lockEngine.allowRoamingY = true
+        lockEngine.yarnEnabled = false
+        lockEngine.configureBounds(
+            dm.widthPixels.toFloat(),
+            dm.heightPixels.toFloat(),
+            dm.density,
+            CatPrefs.getScale(this)
+        )
+        lockEngine.x = dm.widthPixels * 0.5f
+        lockEngine.y = dm.heightPixels * 0.48f
+
+        val view = LockCatView(this)
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+        }
+
+        try {
+            wm.addView(view, lp)
+            lockView = view
+            lockOverlayShowing = true
+            lastFrameNs = 0L
+            Choreographer.getInstance().postFrameCallback(this)
+        } catch (_: Exception) {
+            lockView = null
+            lockOverlayShowing = false
+        }
+    }
+
+    private fun hideLockOverlay() {
+        lockOverlayShowing = false
+        Choreographer.getInstance().removeFrameCallback(this)
+        lockView?.let { v ->
+            try {
+                if (v.isAttachedToWindow) windowManager?.removeView(v)
+            } catch (_: Exception) {
+            }
+        }
+        lockView = null
+    }
+
+    override fun doFrame(frameTimeNanos: Long) {
+        if (!lockOverlayShowing) return
+        if (!isScreenOn || keyguardManager?.isKeyguardLocked != true) {
+            hideLockOverlay()
+            return
+        }
+        if (lastLockDrawNs != 0L && (frameTimeNanos - lastLockDrawNs) < 26_000_000L) {
+            Choreographer.getInstance().postFrameCallback(this)
+            return
+        }
+        val dt = if (lastFrameNs == 0L) 0.028f else (frameTimeNanos - lastFrameNs) / 1_000_000_000f
+        lastFrameNs = frameTimeNanos
+        lastLockDrawNs = frameTimeNanos
+
+        if (CatPrefs.isPlatformClimbEnabled(this)) {
+            val detected = PlatformStore.ledges
+            lockEngine.platforms = if (detected.isNotEmpty()) {
+                detected
+            } else {
+                if (cachedLockFallback.isEmpty()) {
+                    val w = lockEngine.worldW
+                    val h = lockEngine.worldH
+                    cachedLockFallback = listOf(
+                        PlatformLedge(w * 0.05f, w * 0.95f, h * 0.34f, isNotification = true),
+                        PlatformLedge(w * 0.05f, w * 0.95f, h * 0.43f, isNotification = true),
+                        PlatformLedge(w * 0.14f, w * 0.86f, h * 0.83f, isNotification = false)
+                    )
+                }
+                cachedLockFallback
+            }
+        } else {
+            lockEngine.platforms = emptyList()
+        }
+
+        lockEngine.step(dt)
+        lockView?.invalidate()
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    private inner class LockCatView(context: Context) : View(context) {
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            lockRenderer.drawCat(canvas, lockEngine, lockEngine.x, lockEngine.y, showGroundShadow = true)
+        }
+    }
+
+    private fun scheduleScan(delayMs: Long) {
+        if (!isScreenOn || scanPending) return
+        val elapsed = System.currentTimeMillis() - lastScanDoneMs
+        val wait = if (elapsed < 1000L) (1000L - elapsed).coerceAtLeast(delayMs) else delayMs
+        scanPending = true
+        handler.postDelayed(scanRunnable, wait)
+    }
+
+    private fun scanScreenPlatforms() {
+        lastScanDoneMs = System.currentTimeMillis()
+        if (!isScreenOn || !CatPrefs.isPlatformClimbEnabled(this)) {
+            if (!CatPrefs.isPlatformClimbEnabled(this)) PlatformStore.clear()
+            return
+        }
+
+        val dm = resources.displayMetrics
+        val sw = dm.widthPixels.toFloat()
+        val sh = dm.heightPixels.toFloat()
+        val minW = (48f * dm.density).coerceAtLeast(110f)
+        val minTop = sh * 0.08f
+        val maxTop = sh * 0.90f
+        val minH = (26f * dm.density).coerceAtLeast(42f)
+        val maxH = sh * 0.34f
+
+        val found = ArrayList<PlatformLedge>(16)
+        val rect = Rect()
+
+        var imeTop = Float.MAX_VALUE
+        val roots = ArrayList<AccessibilityNodeInfo>()
+        try {
+            windows?.forEach { win ->
+                if (win.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
+                    val b = Rect()
+                    win.getBoundsInScreen(b)
+                    if (b.height() > 120 && b.top > sh * 0.25f) {
+                        imeTop = b.top.toFloat()
+                    }
+                } else {
+                    win.root?.let { roots.add(it) }
+                }
+            }
+            if (roots.isEmpty()) {
+                rootInActiveWindow?.let { roots.add(it) }
+            }
+        } catch (_: Exception) {
+        }
+        PlatformStore.keyboardTopPx = imeTop
+
+        for (root in roots) {
+            val pkg = root.packageName?.toString().orEmpty()
+            // Bo qua chinh overlay cua app neu co
+            if (pkg == packageName) continue
+            val isSystemUi = pkg.contains("systemui", ignoreCase = true)
+            collectLedges(root, rect, sw, minW, minTop, maxTop, minH, maxH, isSystemUi, depth = 0, out = found)
+        }
+
+        PlatformStore.update(found)
+    }
+
+    private fun collectLedges(
+        node: AccessibilityNodeInfo?,
+        rect: Rect,
+        sw: Float,
+        minW: Float,
+        minTop: Float,
+        maxTop: Float,
+        minH: Float,
+        maxH: Float,
+        isSystemUi: Boolean,
+        depth: Int,
+        out: MutableList<PlatformLedge>
+    ) {
+        if (node == null || depth > 6 || out.size >= 24) return
+        if (!node.isVisibleToUser) return
+
+        node.getBoundsInScreen(rect)
+        val w = rect.width().toFloat()
+        val h = rect.height().toFloat()
+        val top = rect.top.toFloat()
+
+        val cls = node.className?.toString().orEmpty()
+        val looksLikeCardOrButton =
+            node.isClickable ||
+                cls.contains("Button", ignoreCase = true) ||
+                cls.contains("Card", ignoreCase = true) ||
+                cls.contains("EditText", ignoreCase = true) ||
+                (isSystemUi && (cls.contains("FrameLayout", ignoreCase = true) || cls.contains("ViewGroup", ignoreCase = true)))
+
+        if (looksLikeCardOrButton &&
+            w >= minW &&
+            w <= sw * 0.99f &&
+            h >= minH &&
+            h <= maxH &&
+            top >= minTop &&
+            top <= maxTop
+        ) {
+            val left = rect.left.toFloat().coerceAtLeast(10f)
+            val right = rect.right.toFloat().coerceAtMost(sw - 10f)
+            if (right - left >= minW) {
+                out.add(PlatformLedge(left = left, right = right, top = top, isNotification = isSystemUi))
+            }
+        }
+
+        val count = node.childCount
+        for (i in 0 until count) {
+            val child = try {
+                node.getChild(i)
+            } catch (_: Exception) {
+                null
+            }
+            if (child != null) {
+                collectLedges(child, rect, sw, minW, minTop, maxTop, minH, maxH, isSystemUi, depth + 1, out)
+            }
+        }
+    }
+
+    companion object {
+        fun isEnabledInSettings(context: Context): Boolean {
+            val expected = ComponentName(context, CatPlatformAccessibilityService::class.java).flattenToString()
+            val enabled = Settings.Secure.getString(
+                context.contentResolver,
+                Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ) ?: return false
+            return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
+        }
+    }
+}

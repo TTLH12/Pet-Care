@@ -1,0 +1,56 @@
+package com.catpet.app
+
+import kotlin.math.abs
+
+/**
+ * Mot mat phang ngang (thanh thong bao, the card, nut bam, thanh tim kiem...) de chu meo leo len va di bo.
+ */
+data class PlatformLedge(
+    val left: Float,
+    val right: Float,
+    val top: Float,
+    val isNotification: Boolean = false
+) {
+    val width: Float get() = right - left
+}
+
+/**
+ * Kho luu nhe cac be mat UI tren man hinh theo thoi gian thuc, chia se giua AccessibilityService va CatOverlayService.
+ */
+object PlatformStore {
+    @Volatile
+    var ledges: List<PlatformLedge> = emptyList()
+
+    @Volatile
+    var serviceConnected: Boolean = false
+
+    @Volatile
+    var lastUpdateMs: Long = 0L
+
+    @Volatile
+    var keyboardTopPx: Float = Float.MAX_VALUE
+
+    fun update(newLedges: List<PlatformLedge>) {
+        // Loc trung lap gan nhau theo truc Y de tranh chong cheo qua day
+        val sorted = newLedges.sortedBy { it.top }
+        val filtered = ArrayList<PlatformLedge>(sorted.size.coerceAtMost(14))
+        for (l in sorted) {
+            val dup = filtered.any { existing ->
+                abs(existing.top - l.top) < 36f &&
+                    l.left < existing.right && l.right > existing.left &&
+                    abs(existing.left - l.left) < 90f
+            }
+            if (!dup) {
+                filtered.add(l)
+                if (filtered.size >= 14) break
+            }
+        }
+        ledges = filtered
+        lastUpdateMs = System.currentTimeMillis()
+    }
+
+    fun clear() {
+        ledges = emptyList()
+        lastUpdateMs = System.currentTimeMillis()
+    }
+}

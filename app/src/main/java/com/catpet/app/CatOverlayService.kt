@@ -1,0 +1,440 @@
+package com.catpet.app
+
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.content.pm.ServiceInfo
+import android.graphics.Canvas
+import android.graphics.PixelFormat
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.Build
+import android.os.IBinder
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.Choreographer
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.VelocityTracker
+import android.view.View
+import android.view.WindowManager
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+/**
+ * Foreground Service hien thi chu meo di tu do tren man hinh khi dien thoai dang mo khoa.
+ * Ho tro 2 che do:
+ * - Xuyen cham (fullscreen): khong chan bat ky thao tac nao tren app khac / game.
+ * - Tuong tac (compact window bam theo meo): cham de vo, giu de vuot ve, keo & tha roi trong luc!
+ */
+class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCallback {
+
+    companion object {
+        const val ACTION_STOP = "com.catpet.app.ACTION_STOP_OVERLAY"
+        private const val CHANNEL_ID = "cat_overlay_channel"
+        private const val NOTIF_ID = 1001
+    }
+
+    private lateinit var windowManager: WindowManager
+    private lateinit var prefs: SharedPreferences
+    private var sensorManager: SensorManager? = null
+
+    private val engine = CatEngine()
+    private val renderer = CatCanvasRenderer()
+
+    private var overlayView: OverlayCatView? = null
+    private var layoutParams: WindowManager.LayoutParams? = null
+
+    private var isInteractiveMode = true
+    private var isScreenOn = true
+    private var lastFrameNs = 0L
+    private var lastTapMs = 0L
+    private var lastShakeMs = 0L
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val peekRng = kotlin.random.Random(System.currentTimeMillis())
+
+    private val peekRunnable = Runnable {
+        if (!isScreenOn && CatPrefs.isLockPeekEnabled(this)) {
+            try {
+                val intent = Intent(this, CatPeekActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                }
+                startActivity(intent)
+            } catch (_: Exception) {
+            }
+            scheduleNextPeek()
+        }
+    }
+
+    private fun scheduleNextPeek() {
+        mainHandler.removeCallbacks(peekRunnable)
+        if (!CatPrefs.isLockPeekEnabled(this)) return
+        val delayMs = if (CatPrefs.isLockPeekFast(this)) {
+            peekRng.nextLong(22_000L, 55_000L)
+        } else {
+            peekRng.nextLong(65_000L, 180_000L)
+        }
+        mainHandler.postDelayed(peekRunnable, delayMs)
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    isScreenOn = false
+                    Choreographer.getInstance().removeFrameCallback(this@CatOverlayService)
+                    scheduleNextPeek()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    isScreenOn = true
+                    mainHandler.removeCallbacks(peekRunnable)
+                    lastFrameNs = 0L
+                    Choreographer.getInstance().postFrameCallback(this@CatOverlayService)
+                }
+            }
+        }
+    }
+
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        when (key) {
+            CatPrefs.KEY_EYE_COLOR -> renderer.eyeColor = CatPrefs.getEyeColor(this)
+            CatPrefs.KEY_CAT_COLOR -> renderer.bodyColor = CatPrefs.getCatColor(this)
+            CatPrefs.KEY_SPEED -> engine.speedMultiplier = CatPrefs.getSpeed(this)
+            CatPrefs.KEY_SIZE, CatPrefs.KEY_INTERACTIVE -> rebuildOverlayWindow()
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        prefs = CatPrefs.prefs(this)
+        prefs.registerOnSharedPreferenceChangeListener(prefListener)
+
+        sensorManager = getSystemService(SENSOR_SERVICE) as? SensorManager
+        sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { accel ->
+            sensorManager?.registerListener(this, accel, SensorManager.SENSOR_DELAY_UI)
+        }
+
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(screenReceiver, filter)
+        }
+
+        createNotificationChannel()
+        startForegroundSafe()
+
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
+
+        CatPrefs.setOverlayRunning(this, true)
+        renderer.eyeColor = CatPrefs.getEyeColor(this)
+        renderer.bodyColor = CatPrefs.getCatColor(this)
+        engine.speedMultiplier = CatPrefs.getSpeed(this)
+        engine.yarnEnabled = false
+        rebuildOverlayWindow()
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun createNotificationChannel() {
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            getString(R.string.notif_channel_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            setShowBadge(false)
+        }
+        val nm = getSystemService(NotificationManager::class.java)
+        nm?.createNotificationChannel(channel)
+    }
+
+    private fun startForegroundSafe() {
+        val openIntent = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopIntent = PendingIntent.getService(
+            this, 1, Intent(this, CatOverlayService::class.java).apply { action = ACTION_STOP },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_cat)
+            .setContentTitle(getString(R.string.notif_title))
+            .setContentText(getString(R.string.notif_text))
+            .setContentIntent(openIntent)
+            .addAction(Notification.Action.Builder(null, getString(R.string.notif_action_stop), stopIntent).build())
+            .setOngoing(true)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIF_ID, notification)
+        }
+    }
+
+    private fun getScreenMetrics(): Pair<Int, Int> {
+        val dm = resources.displayMetrics
+        return dm.widthPixels to dm.heightPixels
+    }
+
+    private fun compactBoxWidthPx(): Int {
+        // Du rong de khong bao gio bi cat cut duoi hay chan duoi ngang
+        return (148f * engine.unitScale).toInt().coerceIn(280, 680)
+    }
+
+    private fun compactBoxHeightPx(): Int {
+        // Du cao cho tai va cu nhay nhe
+        return (126f * engine.unitScale).toInt().coerceIn(240, 560)
+    }
+
+    private var wasImeOpen = false
+
+    private fun rebuildOverlayWindow() {
+        removeOverlayWindow()
+        if (!Settings.canDrawOverlays(this)) return
+
+        val (sw, sh) = getScreenMetrics()
+        val density = resources.displayMetrics.density
+        isInteractiveMode = CatPrefs.isInteractive(this)
+        engine.allowRoamingY = true
+        engine.configureBounds(sw.toFloat(), sh.toFloat(), density, CatPrefs.getScale(this))
+
+        val boxW = compactBoxWidthPx()
+        val boxH = compactBoxHeightPx()
+        val baseFlags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+
+        val params = if (isInteractiveMode) {
+            WindowManager.LayoutParams(
+                boxW,
+                boxH,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                baseFlags,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = (engine.x - boxW * 0.5f).toInt()
+                y = (engine.y - boxH * 0.78f).toInt()
+            }
+        } else {
+            WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                baseFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+            }
+        }
+
+        val view = OverlayCatView(this)
+        layoutParams = params
+        overlayView = view
+        try {
+            windowManager.addView(view, params)
+        } catch (_: Exception) {
+            stopSelf()
+        }
+    }
+
+    private fun removeOverlayWindow() {
+        overlayView?.let { v ->
+            try {
+                if (v.isAttachedToWindow) windowManager.removeView(v)
+            } catch (_: Exception) {
+            }
+        }
+        overlayView = null
+        layoutParams = null
+    }
+
+    private var lastDrawNs = 0L
+
+    override fun doFrame(frameTimeNanos: Long) {
+        if (!isScreenOn) return
+        // Giam tai IPC/GPU tren may yeu: cap render ~40fps (van rat muot), bo qua frame qua sat
+        if (lastDrawNs != 0L && (frameTimeNanos - lastDrawNs) < 22_000_000L) {
+            Choreographer.getInstance().postFrameCallback(this)
+            return
+        }
+        val dt = if (lastFrameNs == 0L) 0.025f else (frameTimeNanos - lastFrameNs) / 1_000_000_000f
+        lastFrameNs = frameTimeNanos
+        lastDrawNs = frameTimeNanos
+
+        engine.platforms = if (CatPrefs.isPlatformClimbEnabled(this)) PlatformStore.ledges else emptyList()
+        // Tu dong ne ban phim khi nguoi dung dang go + tam bat xuyen cham 100% khi ban phim mo!
+        val defaultBottom = (resources.displayMetrics.density * 62f).coerceAtLeast(110f)
+        val imeTop = PlatformStore.keyboardTopPx
+        val imeOpen = imeTop < engine.worldH - defaultBottom
+        engine.marginBottom = if (imeOpen) {
+            (engine.worldH - imeTop + 18f).coerceIn(defaultBottom, engine.worldH * 0.62f)
+        } else {
+            defaultBottom
+        }
+        engine.step(dt)
+
+        val v = overlayView
+        val lp = layoutParams
+        if (v != null && lp != null) {
+            if (isInteractiveMode) {
+                var needsLayout = false
+                if (imeOpen != wasImeOpen) {
+                    wasImeOpen = imeOpen
+                    lp.flags = if (imeOpen) {
+                        lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    } else {
+                        lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+                    }
+                    needsLayout = true
+                }
+                val nx = (engine.x - lp.width * 0.5f).toInt()
+                val ny = (engine.y - engine.altitude - lp.height * 0.78f).toInt()
+                // Chi goi updateViewLayout (IPC WindowManager ton tai nguyen) khi lech >= 3px hoac doi che do ban phim!
+                if (needsLayout || abs(nx - lp.x) >= 3 || abs(ny - lp.y) >= 3) {
+                    lp.x = nx
+                    lp.y = ny
+                    try {
+                        if (v.isAttachedToWindow) windowManager.updateViewLayout(v, lp)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            v.invalidate()
+        }
+
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    override fun onSensorChanged(event: SensorEvent?) {
+        if (event?.sensor?.type != Sensor.TYPE_ACCELEROMETER) return
+        val ax = event.values[0]
+        val ay = event.values[1]
+        val az = event.values[2]
+        val mag = sqrt(ax * ax + ay * ay + az * az)
+        val now = SystemClock.uptimeMillis()
+        if (mag > 19.5f && now - lastShakeMs > 1200L) {
+            lastShakeMs = now
+            engine.triggerShake()
+        }
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
+    override fun onDestroy() {
+        mainHandler.removeCallbacks(peekRunnable)
+        Choreographer.getInstance().removeFrameCallback(this)
+        prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
+        sensorManager?.unregisterListener(this)
+        try {
+            unregisterReceiver(screenReceiver)
+        } catch (_: Exception) {
+        }
+        removeOverlayWindow()
+        CatPrefs.setOverlayRunning(this, false)
+        super.onDestroy()
+    }
+
+    private inner class OverlayCatView(context: Context) : View(context) {
+        private var velocityTracker: VelocityTracker? = null
+        private var downRawX = 0f
+        private var downRawY = 0f
+        private var startCatX = 0f
+        private var startCatY = 0f
+        private var downTime = 0L
+        private var dragging = false
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            if (isInteractiveMode) {
+                val drawX = width * 0.5f
+                val drawY = height * 0.78f + engine.altitude
+                renderer.drawCat(canvas, engine, drawX, drawY, showGroundShadow = true)
+            } else {
+                renderer.drawCat(canvas, engine, engine.x, engine.y, showGroundShadow = true)
+            }
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (!isInteractiveMode) return false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startCatX = engine.x
+                    startCatY = engine.y
+                    downTime = SystemClock.uptimeMillis()
+                    dragging = false
+                    velocityTracker?.recycle()
+                    velocityTracker = VelocityTracker.obtain().apply { addMovement(event) }
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    velocityTracker?.addMovement(event)
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (!dragging && (abs(dx) + abs(dy) > 20f)) {
+                        dragging = true
+                        engine.startHold()
+                    }
+                    if (dragging) {
+                        velocityTracker?.computeCurrentVelocity(1000)
+                        engine.x = (startCatX + dx).coerceIn(engine.marginX, engine.worldW - engine.marginX)
+                        engine.y = (startCatY + dy).coerceIn(engine.marginTop, engine.worldH - engine.marginBottom)
+                        engine.updateHoldVelocity(velocityTracker?.xVelocity ?: 0f)
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    velocityTracker?.computeCurrentVelocity(1000)
+                    if (dragging) {
+                        engine.releaseHold(velocityTracker?.xVelocity ?: 0f, velocityTracker?.yVelocity ?: 0f)
+                    } else {
+                        val now = SystemClock.uptimeMillis()
+                        if (now - downTime > 360L) {
+                            engine.petCat()
+                        } else if (now - lastTapMs < 320L) {
+                            engine.doubleTapDash()
+                        } else {
+                            engine.tapCat()
+                        }
+                        lastTapMs = now
+                    }
+                    velocityTracker?.recycle()
+                    velocityTracker = null
+                    return true
+                }
+            }
+            return super.onTouchEvent(event)
+        }
+    }
+}
