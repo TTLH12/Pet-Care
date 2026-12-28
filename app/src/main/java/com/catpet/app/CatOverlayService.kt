@@ -51,6 +51,9 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
 
     private val engine = CatEngine()
     private val renderer = CatCanvasRenderer()
+    private val engine2 = CatEngine()
+    private val renderer2 = CatCanvasRenderer()
+    private var petCount = 1
     private var musicMonitor: MusicMonitor? = null
     private var isCharging = false
     private var batteryPct = 100
@@ -128,8 +131,25 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             CatPrefs.KEY_CAT_COLOR -> renderer.bodyColor = CatPrefs.getCatColor(this)
             CatPrefs.KEY_ACCESSORY -> renderer.accessory = CatPrefs.getAccessory(this)
             CatPrefs.KEY_SPECIES -> renderer.species = CatPrefs.getSpecies(this)
-            CatPrefs.KEY_EMOTES -> engine.emotesEnabled = CatPrefs.isEmotesEnabled(this)
-            CatPrefs.KEY_SPEED -> engine.speedMultiplier = CatPrefs.getSpeed(this)
+            CatPrefs.KEY_EMOTES -> {
+                val em = CatPrefs.isEmotesEnabled(this)
+                engine.emotesEnabled = em
+                engine2.emotesEnabled = em
+            }
+            CatPrefs.KEY_SPEED -> {
+                val sp = CatPrefs.getSpeed(this)
+                engine.speedMultiplier = sp
+                engine2.speedMultiplier = sp
+            }
+            CatPrefs.KEY_PET_COUNT -> syncPetCount()
+            CatPrefs.KEY_CAT_COLOR -> {
+                renderer.bodyColor = CatPrefs.getCatColor(this)
+                applyPartnerAppearance()
+            }
+            CatPrefs.KEY_SPECIES -> {
+                renderer.species = CatPrefs.getSpecies(this)
+                applyPartnerAppearance()
+            }
             CatPrefs.KEY_SIZE, CatPrefs.KEY_INTERACTIVE -> rebuildOverlayWindow()
         }
     }
@@ -174,6 +194,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         engine.yarnEnabled = false
         PlatformStore.sharedEngine = engine
         PlatformStore.sharedRenderer = renderer
+        syncPetCount()
         PlatformStore.overlayServiceActive = true
         PlatformStore.onPeekStateChanged?.invoke()
         musicMonitor = MusicMonitor(this).also { it.start() }
@@ -255,6 +276,13 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         isInteractiveMode = CatPrefs.isInteractive(this)
         engine.allowRoamingY = true
         engine.configureBounds(sw.toFloat(), sh.toFloat(), density, CatPrefs.getScale(this))
+        engine2.allowRoamingY = true
+        engine2.configureBounds(sw.toFloat(), sh.toFloat(), density, CatPrefs.getScale(this) * 0.94f)
+        if (kotlin.math.abs(engine2.x - engine.x) < 120f) {
+            engine2.x = (sw * 0.72f).coerceIn(engine2.marginX, (sw - engine2.marginX).coerceAtLeast(engine2.marginX))
+            engine2.y = (sh * 0.62f).coerceIn(engine2.marginTop, (sh - engine2.marginBottom).coerceAtLeast(engine2.marginTop))
+        }
+        applyPartnerAppearance()
 
         val boxW = compactBoxWidthPx()
         val boxH = compactBoxHeightPx()
@@ -393,6 +421,24 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             engine.y = engine.y.coerceAtMost(engine.worldH - engine.marginBottom)
         }
         engine.step(dt)
+        if (petCount >= 2) {
+            engine2.isMusicPlaying = engine.isMusicPlaying
+            engine2.platforms = engine.platforms
+            engine2.marginBottom = engine.marginBottom
+            engine2.calmStayPut = engine.calmStayPut
+            engine2.step(dt)
+            // Giu khoang cach nhe de 2 be khong dung chong len nhau
+            val dx = engine2.x - engine.x
+            val dy = engine2.y - engine.y
+            val distSq = dx * dx + dy * dy
+            val minGap = 54f * engine.unitScale
+            if (distSq < minGap * minGap && engine.state != CatState.HELD && engine2.state != CatState.HELD) {
+                val dist = sqrt(distSq).coerceAtLeast(1f)
+                val push = (minGap - dist) * 0.08f
+                val nx = dx / dist
+                engine2.x = (engine2.x + nx * push).coerceIn(engine2.marginX, (engine2.worldW - engine2.marginX).coerceAtLeast(engine2.marginX))
+            }
+        }
 
         val v = overlayView
         val lp = layoutParams
@@ -442,10 +488,41 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
+    private fun syncPetCount() {
+        petCount = CatPrefs.getPetCount(this)
+        if (petCount >= 2) {
+            applyPartnerAppearance()
+            PlatformStore.sharedEngine2 = engine2
+            PlatformStore.sharedRenderer2 = renderer2
+        } else {
+            PlatformStore.sharedEngine2 = null
+            PlatformStore.sharedRenderer2 = null
+        }
+    }
+
+    private fun applyPartnerAppearance() {
+        val mainColor = CatPrefs.getCatColor(this)
+        val mainSpecies = CatPrefs.getSpecies(this)
+        renderer2.bodyColor = when (mainColor) {
+            CatPrefs.CAT_BLACK -> CatPrefs.CAT_ORANGE
+            CatPrefs.CAT_ORANGE -> CatPrefs.CAT_CREAM
+            CatPrefs.CAT_CREAM -> CatPrefs.CAT_GRAY
+            CatPrefs.CAT_GRAY -> CatPrefs.CAT_PINK
+            else -> CatPrefs.CAT_BLACK
+        }
+        renderer2.eyeColor = if (CatPrefs.getEyeColor(this) == CatPrefs.COLOR_MINT) CatPrefs.COLOR_GOLD else CatPrefs.COLOR_MINT
+        renderer2.species = if (mainSpecies == CatPrefs.SPECIES_BUNNY) CatPrefs.SPECIES_CAT else CatPrefs.SPECIES_BUNNY
+        renderer2.accessory = if (CatPrefs.getAccessory(this) == CatPrefs.ACC_BOW) CatPrefs.ACC_COLLAR else CatPrefs.ACC_BOW
+        engine2.emotesEnabled = CatPrefs.isEmotesEnabled(this)
+        engine2.speedMultiplier = CatPrefs.getSpeed(this) * 0.94f
+    }
+
     override fun onDestroy() {
         PlatformStore.overlayServiceActive = false
         PlatformStore.sharedEngine = null
         PlatformStore.sharedRenderer = null
+        PlatformStore.sharedEngine2 = null
+        PlatformStore.sharedRenderer2 = null
         PlatformStore.onPeekStateChanged?.invoke()
         mainHandler.removeCallbacks(peekRunnable)
         musicMonitor?.stop()
@@ -482,6 +559,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                 renderer.drawCat(canvas, engine, drawX, drawY, showGroundShadow = true)
             } else {
                 renderer.drawCat(canvas, engine, engine.x, engine.y, showGroundShadow = true)
+                if (petCount >= 2) renderer2.drawCat(canvas, engine2, engine2.x, engine2.y, showGroundShadow = true)
             }
         }
 

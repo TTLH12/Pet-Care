@@ -63,6 +63,12 @@ object PlatformStore {
     var sharedRenderer: CatCanvasRenderer? = null
 
     @Volatile
+    var sharedEngine2: CatEngine? = null
+
+    @Volatile
+    var sharedRenderer2: CatCanvasRenderer? = null
+
+    @Volatile
     var overlayServiceActive: Boolean = false
 
     @Volatile

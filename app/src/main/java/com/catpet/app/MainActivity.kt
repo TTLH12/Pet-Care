@@ -46,6 +46,8 @@ class MainActivity : Activity() {
     private lateinit var btnFeedFish: Button
     private lateinit var btnGiveMilk: Button
     private lateinit var btnPetNow: Button
+    private lateinit var btnCountOne: Button
+    private lateinit var btnCountTwo: Button
     private lateinit var speciesButtons: List<Pair<Button, String>>
     private lateinit var accButtons: List<Pair<Button, String>>
     private lateinit var swMusicDance: Switch
@@ -112,6 +114,8 @@ class MainActivity : Activity() {
         btnFeedFish = findViewById(R.id.btnFeedFish)
         btnGiveMilk = findViewById(R.id.btnGiveMilk)
         btnPetNow = findViewById(R.id.btnPetNow)
+        btnCountOne = findViewById(R.id.btnCountOne)
+        btnCountTwo = findViewById(R.id.btnCountTwo)
         speciesButtons = listOf(
             findViewById<Button>(R.id.btnSpeciesCat) to CatPrefs.SPECIES_CAT,
             findViewById<Button>(R.id.btnSpeciesDog) to CatPrefs.SPECIES_DOG,
@@ -313,6 +317,15 @@ class MainActivity : Activity() {
             CatMoodWidget.refreshAll(this)
         }
 
+        btnCountOne.setOnClickListener {
+            CatPrefs.setPetCount(this, 1)
+            highlightSelections()
+        }
+        btnCountTwo.setOnClickListener {
+            CatPrefs.setPetCount(this, 2)
+            highlightSelections()
+        }
+
         speciesButtons.forEach { (btn, sp) ->
             btn.setOnClickListener {
                 CatPrefs.setSpecies(this, sp)
@@ -456,7 +469,19 @@ class MainActivity : Activity() {
         themeButtons.forEach { (btn, theme) ->
             btn.setBackgroundResource(if (theme == currentTheme) R.drawable.bg_chip_active else R.drawable.bg_chip)
         }
+        val currentCount = CatPrefs.getPetCount(this)
+        btnCountOne.setBackgroundResource(if (currentCount == 1) R.drawable.bg_chip_active else R.drawable.bg_chip)
+        btnCountTwo.setBackgroundResource(if (currentCount == 2) R.drawable.bg_chip_active else R.drawable.bg_chip)
         val currentSpecies = CatPrefs.getSpecies(this)
+        btnCountOne.setOnClickListener {
+            CatPrefs.setPetCount(this, 1)
+            highlightSelections()
+        }
+        btnCountTwo.setOnClickListener {
+            CatPrefs.setPetCount(this, 2)
+            highlightSelections()
+        }
+
         speciesButtons.forEach { (btn, sp) ->
             btn.setBackgroundResource(if (sp == currentSpecies) R.drawable.bg_chip_active else R.drawable.bg_chip)
         }

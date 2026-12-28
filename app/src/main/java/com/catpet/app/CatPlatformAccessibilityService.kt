@@ -406,8 +406,21 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
             if (!locked && PlatformStore.overlayServiceActive) {
                 val se = PlatformStore.sharedEngine
                 val sr = PlatformStore.sharedRenderer
+                val se2 = PlatformStore.sharedEngine2
+                val sr2 = PlatformStore.sharedRenderer2
                 if (se != null && sr != null) {
-                    sr.drawCat(canvas, se, se.x, se.y, showGroundShadow = true)
+                    if (se2 != null && sr2 != null) {
+                        // Sap xep theo truc Y de be o thap hon hien phia truoc tu nhien
+                        if (se.y <= se2.y) {
+                            sr.drawCat(canvas, se, se.x, se.y, showGroundShadow = true)
+                            sr2.drawCat(canvas, se2, se2.x, se2.y, showGroundShadow = true)
+                        } else {
+                            sr2.drawCat(canvas, se2, se2.x, se2.y, showGroundShadow = true)
+                            sr.drawCat(canvas, se, se.x, se.y, showGroundShadow = true)
+                        }
+                    } else {
+                        sr.drawCat(canvas, se, se.x, se.y, showGroundShadow = true)
+                    }
                     return
                 }
             }

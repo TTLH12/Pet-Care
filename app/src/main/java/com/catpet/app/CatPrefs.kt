@@ -38,6 +38,7 @@ object CatPrefs {
     const val KEY_EMOTES = "show_emotes"
     const val KEY_SCREEN_AWARE = "screen_aware"
     const val KEY_CALM_WHEN_TYPING = "calm_when_typing"
+    const val KEY_PET_COUNT = "pet_count"
     const val KEY_AUTO_UPDATE = "auto_update"
     const val KEY_ACCESSORY = "cat_accessory"
     const val KEY_SPECIES = "pet_species"
@@ -184,8 +185,11 @@ object CatPrefs {
     fun isScreenAwareEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SCREEN_AWARE, true)
     fun setScreenAwareEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_SCREEN_AWARE, v).apply() }
 
-    fun isCalmWhenTypingEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_CALM_WHEN_TYPING, true)
+    fun isCalmWhenTypingEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_CALM_WHEN_TYPING, false)
     fun setCalmWhenTypingEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_CALM_WHEN_TYPING, v).apply() }
+
+    fun getPetCount(context: Context): Int = prefs(context).getInt(KEY_PET_COUNT, 1).coerceIn(1, 2)
+    fun setPetCount(context: Context, count: Int) { prefs(context).edit().putInt(KEY_PET_COUNT, count.coerceIn(1, 2)).apply() }
 
     fun isAutoUpdateEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO_UPDATE, false)
     fun setAutoUpdateEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_AUTO_UPDATE, v).apply() }
