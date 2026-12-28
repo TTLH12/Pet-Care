@@ -43,6 +43,8 @@ object CatPrefs {
     const val KEY_SCREEN_AWARE = "screen_aware"
     const val KEY_CALM_WHEN_TYPING = "calm_when_typing"
     const val KEY_PET_COUNT = "pet_count"
+    const val KEY_AI_ENABLED = "ai_brain_enabled"
+    const val KEY_GEMINI_API_KEY = "gemini_api_key"
     const val KEY_AUTO_UPDATE = "auto_update"
     const val KEY_ACCESSORY = "cat_accessory"
     const val KEY_SPECIES = "pet_species"
@@ -206,6 +208,12 @@ object CatPrefs {
 
     fun getSpecies2(context: Context): String = prefs(context).getString(KEY_SPECIES_2, SPECIES_BUNNY) ?: SPECIES_BUNNY
     fun setSpecies2(context: Context, species: String) { prefs(context).edit().putString(KEY_SPECIES_2, species).apply() }
+
+    fun isAiEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_AI_ENABLED, true)
+    fun setAiEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_AI_ENABLED, v).apply() }
+
+    fun getGeminiApiKey(context: Context): String = prefs(context).getString(KEY_GEMINI_API_KEY, "")?.trim() ?: ""
+    fun setGeminiApiKey(context: Context, key: String) { prefs(context).edit().putString(KEY_GEMINI_API_KEY, key.trim()).apply() }
 
     fun isAutoUpdateEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO_UPDATE, false)
     fun setAutoUpdateEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_AUTO_UPDATE, v).apply() }

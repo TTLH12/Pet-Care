@@ -268,15 +268,18 @@ class CatCanvasRenderer {
             headX, headY, yaw, facingSign, sit, nap, held
         )
 
-        // ---------- PASS 3: DOI MAT 3D & BIEU CAM ----------
-        drawEyes(canvas, engine, headX, headY)
+        // ---------- PASS 3: DOI MAT 3D & BIEU CAM (an khi meo dang quay lung nhin vao man hinh!) ----------
+        if (engine.backViewBlend < 0.55f) {
+            drawEyes(canvas, engine, headX, headY)
+        }
 
         // ---------- PASS 3.5: PHU KIEN & TAI NGHE KHI PHAT NHAC ----------
         drawAccessories(canvas, engine, headX, headY, chestX, chestY)
 
-        // ---------- PASS 4: HAT ZZZ / TIM / SPARK + BONG BONG BIEU CAM ----------
+        // ---------- PASS 4: HAT ZZZ / TIM / SPARK + BONG BONG BIEU CAM + LOI THOAI AI ----------
         drawParticles(canvas, engine)
         drawEmoteBubble(canvas, engine, headX, headY)
+        drawSpeechBubble(canvas, engine, headX, headY)
 
         canvas.restore()
     }
@@ -600,8 +603,8 @@ class CatCanvasRenderer {
 
         detailPaint.style = Paint.Style.FILL
 
-        // 1. Mang nguc/bung gon gang (chi nam o phan bung thap, khong de len co hay dom)
-        if (nap < 0.65f) {
+        // 1. Mang nguc/bung gon gang (an khi quay lung nhin vao man hinh!)
+        if (nap < 0.65f && engine.backViewBlend < 0.5f) {
             val frontAlpha = ((1f - abs(yaw) * 0.65f) * 235).toInt().coerceIn(85, 235)
             detailPaint.color = bellyColor
             detailPaint.alpha = frontAlpha
@@ -632,6 +635,16 @@ class CatCanvasRenderer {
                 canvas.drawOval(tmpRect, detailPaint)
             }
             detailPaint.alpha = 255
+        }
+
+        // Khi quay lung lai nhin vao man hinh -> ve lung & gay sach se (khong ve mat truoc!)
+        if (engine.backViewBlend >= 0.55f) {
+            detailPaint.color = spotColor
+            detailPaint.alpha = 185
+            tmpRect.set(chestX - 6.5f, chestY - 2.0f, chestX + 6.5f, chestY + 6.5f)
+            canvas.drawOval(tmpRect, detailPaint)
+            detailPaint.alpha = 255
+            return
         }
 
         // 3. Tai trong hong phan + soc tran nho + mui & ma hong (xoay dong bo theo dau)
@@ -941,6 +954,37 @@ class CatCanvasRenderer {
         }
 
         canvas.restore()
+    }
+
+    private fun drawSpeechBubble(canvas: Canvas, engine: CatEngine, headX: Float, headY: Float) {
+        if (!engine.emotesEnabled || engine.speechTimer <= 0f || engine.speechText.isEmpty()) return
+        val alpha = (engine.speechTimer.coerceAtMost(0.6f) / 0.6f * 242).toInt().coerceIn(0, 242)
+        val txt = engine.speechText
+        particlePaint.textSize = 7.4f
+        particlePaint.textAlign = Paint.Align.CENTER
+        val textW = particlePaint.measureText(txt)
+        val padX = 6.5f
+        val padY = 4.5f
+        val boxW = (textW + padX * 2f).coerceIn(28f, 128f)
+        val boxH = 14.5f + padY
+        val bob = sin(engine.totalTime * 3.8f) * 1.4f
+        val cx = headX
+        val cy = headY - 30.5f + bob
+
+        tmpRect.set(cx - boxW * 0.5f, cy - boxH * 0.5f, cx + boxW * 0.5f, cy + boxH * 0.5f)
+        detailPaint.style = Paint.Style.FILL
+        detailPaint.color = Color.argb(alpha, 24, 27, 38)
+        canvas.drawRoundRect(tmpRect, 7.2f, 7.2f, detailPaint)
+
+        detailPaint.style = Paint.Style.STROKE
+        detailPaint.strokeWidth = 1.0f
+        detailPaint.color = Color.argb(alpha, 99, 230, 190)
+        canvas.drawRoundRect(tmpRect, 7.2f, 7.2f, detailPaint)
+        detailPaint.style = Paint.Style.FILL
+
+        particlePaint.color = Color.argb(alpha, 245, 247, 252)
+        canvas.drawText(txt, cx, cy + 2.6f, particlePaint)
+        particlePaint.textAlign = Paint.Align.LEFT
     }
 
     private fun drawParticles(canvas: Canvas, engine: CatEngine) {

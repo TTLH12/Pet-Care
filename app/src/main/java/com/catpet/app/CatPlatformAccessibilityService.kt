@@ -130,7 +130,10 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
             ) {
                 if (evPkg != lastAppPkg) {
                     lastAppPkg = evPkg
-                    val mode = classifyApp(evPkg)
+                    val safe = !GeminiPetBrain.isSensitivePackage(evPkg)
+                    PlatformStore.activeAppSafeForAi = safe
+                    PlatformStore.activeAppName = if (safe) evPkg.substringAfterLast('.') else ""
+                    val mode = if (safe) classifyApp(evPkg) else AppContextMode.DEFAULT
                     PlatformStore.currentAppContext = mode
                     PlatformStore.contextEventMs = System.currentTimeMillis()
                 }
@@ -596,13 +599,22 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         }
         if (screenAwareOn && activePkg.isNotEmpty() && activePkg != lastAppPkg) {
             lastAppPkg = activePkg
-            val mode = classifyApp(activePkg)
+            val safe = !GeminiPetBrain.isSensitivePackage(activePkg)
+            PlatformStore.activeAppSafeForAi = safe
+            PlatformStore.activeAppName = if (safe) activePkg.substringAfterLast('.') else ""
+            val mode = if (safe) classifyApp(activePkg) else AppContextMode.DEFAULT
             if (mode != PlatformStore.currentAppContext) {
                 PlatformStore.currentAppContext = mode
                 PlatformStore.contextEventMs = System.currentTimeMillis()
             }
         } else if (!screenAwareOn) {
             PlatformStore.currentAppContext = AppContextMode.DEFAULT
+        }
+        if (screenAwareOn && PlatformStore.activeAppSafeForAi) {
+            val activeRoot = try { rootInActiveWindow } catch (_: Exception) { null }
+            PlatformStore.activeScreenSnippet = extractShortSnippet(activeRoot)
+        } else {
+            PlatformStore.activeScreenSnippet = ""
         }
         if (keywordHit.isNotEmpty()) {
             lastKeywordEmoteMs = System.currentTimeMillis()
@@ -710,6 +722,21 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
                 val hit = detectFunKeyword(child, depth + 1)
                 if (hit.isNotEmpty()) return hit
             }
+        }
+        return ""
+    }
+
+    private fun extractShortSnippet(node: AccessibilityNodeInfo?, depth: Int = 0): String {
+        if (node == null || depth > 3) return ""
+        val txt = node.text?.toString()?.trim().orEmpty()
+        if (txt.length in 4..48 && !txt.any { it.isDigit() && txt.length >= 8 }) {
+            return txt
+        }
+        val limit = node.childCount.coerceAtMost(6)
+        for (i in 0 until limit) {
+            val child = try { node.getChild(i) } catch (_: Exception) { null }
+            val hit = extractShortSnippet(child, depth + 1)
+            if (hit.isNotEmpty()) return hit
         }
         return ""
     }

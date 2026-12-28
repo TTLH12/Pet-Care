@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
+import android.widget.EditText
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
@@ -63,6 +64,12 @@ class MainActivity : Activity() {
     private lateinit var swCalmTyping: Switch
     private lateinit var swAutoUpdate: Switch
     private lateinit var btnCheckUpdate: Button
+    private lateinit var swAiEnabled: Switch
+    private lateinit var etGeminiKey: EditText
+    private lateinit var btnSaveKey: Button
+    private lateinit var etChatInput: EditText
+    private lateinit var btnSendChat: Button
+    private lateinit var tvChatReply: TextView
 
     companion object {
         private const val REQ_PICK_BG = 301
@@ -144,6 +151,12 @@ class MainActivity : Activity() {
         swCalmTyping = findViewById(R.id.swCalmTyping)
         swAutoUpdate = findViewById(R.id.swAutoUpdate)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
+        swAiEnabled = findViewById(R.id.swAiEnabled)
+        etGeminiKey = findViewById(R.id.etGeminiKey)
+        btnSaveKey = findViewById(R.id.btnSaveKey)
+        etChatInput = findViewById(R.id.etChatInput)
+        btnSendChat = findViewById(R.id.btnSendChat)
+        tvChatReply = findViewById(R.id.tvChatReply)
 
         setupControls()
     }
@@ -393,6 +406,29 @@ class MainActivity : Activity() {
         swAutoUpdate.isChecked = CatPrefs.isAutoUpdateEnabled(this)
         swAutoUpdate.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setAutoUpdateEnabled(this, isChecked) }
         btnCheckUpdate.setOnClickListener { checkForUpdates(silent = false) }
+
+        swAiEnabled.isChecked = CatPrefs.isAiEnabled(this)
+        swAiEnabled.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setAiEnabled(this, isChecked) }
+
+        etGeminiKey.setText(CatPrefs.getGeminiApiKey(this))
+        btnSaveKey.setOnClickListener {
+            CatPrefs.setGeminiApiKey(this, etGeminiKey.text.toString())
+            Toast.makeText(this, "Đã lưu Gemini API Key!", Toast.LENGTH_SHORT).show()
+        }
+
+        btnSendChat.setOnClickListener {
+            val msg = etChatInput.text.toString().trim()
+            if (msg.isEmpty()) return@setOnClickListener
+            etChatInput.setText("")
+            tvChatReply.text = "Bé đang suy nghĩ..."
+            val sp = if (editingPet == 2) CatPrefs.getSpecies2(this) else CatPrefs.getSpecies(this)
+            GeminiPetBrain.chatWithPetAsync(this, msg, sp) { reply ->
+                tvChatReply.text = reply
+                catPreview.engine.saySpeech(reply, 4.8f)
+                catPreview.engine.petCat()
+                PlatformStore.sharedEngine?.saySpeech(reply, 4.8f)
+            }
+        }
 
         if (CatPrefs.isAutoUpdateEnabled(this)) {
             checkForUpdates(silent = true)

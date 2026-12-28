@@ -27,7 +27,8 @@ enum class CatState {
     ZOOMIES,
     TRIP_FALL,
     ROLL_PLAY,
-    DANCE_MUSIC
+    DANCE_MUSIC,
+    WATCH_SCREEN
 }
 
 data class CatParticle(
@@ -102,6 +103,11 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
     var zoomiesBlend: Float = 0f
     var tapBlend: Float = 0f
     var danceBlend: Float = 0f
+    var backViewBlend: Float = 0f
+
+    // Bong bong loi thoai AI (Cap do 2)
+    var speechText: String = ""
+    var speechTimer: Float = 0f
 
     // Tinh nang moi: lac lu theo nhac, pin/sac, thong bao moi, bong bong bieu cam
     var isMusicPlaying: Boolean = false
@@ -220,6 +226,19 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         pickRandomDestination(farAway = true)
         setState(CatState.TROT, rng.nextFloat() * 1.4f + 1.4f)
         spawnSpark()
+    }
+
+    fun saySpeech(text: String, duration: Float = 4.6f) {
+        if (!emotesEnabled || text.isBlank()) return
+        speechText = text.trim().take(72)
+        speechTimer = duration
+    }
+
+    fun watchScreenWithComment(comment: String) {
+        if (state == CatState.HELD || state == CatState.FALL || state == CatState.DANCE_MUSIC) return
+        saySpeech(comment, 4.8f)
+        targetYaw = 0f
+        setState(CatState.WATCH_SCREEN, 4.4f)
     }
 
     fun showEmote(symbol: String, duration: Float = 2.4f) {
@@ -445,6 +464,10 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         if (emoteTimer > 0f) {
             emoteTimer -= dt
             if (emoteTimer <= 0f) emoteText = ""
+        }
+        if (speechTimer > 0f) {
+            speechTimer -= dt
+            if (speechTimer <= 0f) speechText = ""
         }
 
         if (calmStayPut && state in listOf(CatState.WALK, CatState.TROT, CatState.ZOOMIES)) {
@@ -687,6 +710,16 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
                     stateTimer = 2.5f
                 }
             }
+            CatState.WATCH_SCREEN -> {
+                // Quay lung lai cham chu nhin vao man hinh, thinh thoang nghien dau to mo!
+                vx = damp(vx, 0f, 10f, dt)
+                vy = damp(vy, 0f, 10f, dt)
+                lookX = damp(lookX, sin(totalTime * 2.2f) * 0.35f, 5f, dt)
+                lookY = damp(lookY, -0.25f, 5f, dt)
+                if (stateTimer <= 0f) {
+                    setState(CatState.SIT, 2.0f)
+                }
+            }
             CatState.PLAY_SWAT -> {
                 swatPhase += dt * 11f
                 lookX = damp(lookX, sin(totalTime * 6f) * 0.3f, 8f, dt)
@@ -859,7 +892,7 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         }
         headTilt = damp(headTilt, desiredTilt, 6f, dt)
 
-        sitBlend = damp(sitBlend, if (state == CatState.SIT || state == CatState.GROOM || state == CatState.PLAY_SWAT || state == CatState.PURR || state == CatState.TAP_APP || state == CatState.DANCE_MUSIC) 1f else 0f, 6.2f, dt)
+        sitBlend = damp(sitBlend, if (state == CatState.SIT || state == CatState.GROOM || state == CatState.PLAY_SWAT || state == CatState.PURR || state == CatState.TAP_APP || state == CatState.DANCE_MUSIC || state == CatState.WATCH_SCREEN) 1f else 0f, 6.2f, dt)
         napBlend = damp(napBlend, if (state == CatState.NAP) 1f else 0f, 4.0f, dt)
         stretchBlend = damp(stretchBlend, if (state == CatState.STRETCH) 1f else 0f, 4.5f, dt)
         groomBlend = damp(groomBlend, if (state == CatState.GROOM) 1f else 0f, 6.5f, dt)
@@ -872,6 +905,7 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         zoomiesBlend = damp(zoomiesBlend, if (state == CatState.ZOOMIES) 1f else 0f, 7.0f, dt)
         tapBlend = damp(tapBlend, if (state == CatState.TAP_APP) 1f else 0f, 8.5f, dt)
         danceBlend = damp(danceBlend, if (state == CatState.DANCE_MUSIC) 1f else 0f, 8.0f, dt)
+        backViewBlend = damp(backViewBlend, if (state == CatState.WATCH_SCREEN) 1f else 0f, 8.5f, dt)
 
         val targetArch = when (state) {
             CatState.STARTLED -> 0.85f

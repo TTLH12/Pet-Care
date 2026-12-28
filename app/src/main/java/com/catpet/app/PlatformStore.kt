@@ -83,6 +83,15 @@ object PlatformStore {
     @Volatile
     var contextEmoteMs: Long = 0L
 
+    @Volatile
+    var activeScreenSnippet: String = ""
+
+    @Volatile
+    var activeAppName: String = ""
+
+    @Volatile
+    var activeAppSafeForAi: Boolean = true
+
     fun update(newLedges: List<PlatformLedge>) {
         // Loc trung lap gan nhau theo truc Y de tranh chong cheo qua day
         val sorted = newLedges.sortedBy { it.top }

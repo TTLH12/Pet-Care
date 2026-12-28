@@ -66,6 +66,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
     private var nextSocialMs = 0L
     private var socialInitiator = 0 // 0 = none, 1 = pet1 -> pet2, 2 = pet2 -> pet1
     private var socialStartedMs = 0L
+    private var lastAiCommentMs = 0L
 
     private var overlayView: OverlayCatView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -386,13 +387,33 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             lastSeenNotifMs = notifArrived
         }
 
-        // Phan ung theo ngu canh app dang mo & tu khoa vui cuc bo cho ca 2 be!
+        // Phan ung theo ngu canh app dang mo & tu khoa vui cuc bo + Bo nao AI Gemini (Cap do 2)!
         if (CatPrefs.isScreenAwareEnabled(this)) {
             val ctxMs = PlatformStore.contextEventMs
             if (ctxMs > lastSeenContextMs) {
                 lastSeenContextMs = ctxMs
-                engine.reactToAppContext(PlatformStore.currentAppContext)
-                if (petCount >= 2) engine2.reactToAppContext(PlatformStore.currentAppContext)
+                val mode = PlatformStore.currentAppContext
+                engine.reactToAppContext(mode)
+                if (petCount >= 2) engine2.reactToAppContext(mode)
+
+                // Quay lung nhin man hinh va binh luan thong minh bang Gemini AI (chi khi KHONG phai app ngan hang!)
+                if (CatPrefs.isAiEnabled(this) &&
+                    PlatformStore.activeAppSafeForAi &&
+                    nowUp - lastAiCommentMs > 30_000L
+                ) {
+                    lastAiCommentMs = nowUp
+                    val appLabel = PlatformStore.activeAppName.ifEmpty { mode.name }
+                    val snippet = PlatformStore.activeScreenSnippet
+                    GeminiPetBrain.generateContextCommentAsync(
+                        this,
+                        appLabel,
+                        mode,
+                        snippet,
+                        CatPrefs.getSpecies(this)
+                    ) { comment ->
+                        engine.watchScreenWithComment(comment)
+                    }
+                }
             }
             val emMs = PlatformStore.contextEmoteMs
             if (emMs > lastSeenContextEmoteMs) {

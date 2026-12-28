@@ -984,5 +984,120 @@
                 android:textColor="#FFFFFF"
                 android:textSize="12.5sp" />
         </LinearLayout>
+
+        <!-- Level 2 AI Companion Card (Gemini API + Back-View Watching + Live Chat) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Trí tuệ AI (Cấp độ 2 • Gemini)"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <Switch
+                android:id="@+id/swAiEnabled"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Quay lưng nhìn màn hình &amp; bình luận thông minh"
+                android:textColor="#ECEFF6"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Tự động bỏ qua app ngân hàng / ví / mật khẩu. Không nhập API Key vẫn chạy bình luận offline."
+                android:textColor="#8B91A6"
+                android:textSize="11sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/etGeminiKey"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:hint="Dán Gemini API Key (tùy chọn)"
+                    android:inputType="textPassword"
+                    android:paddingHorizontal="10dp"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#7B8299"
+                    android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnSaveKey"
+                    android:layout_width="76dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/bg_btn_primary"
+                    android:text="Lưu"
+                    android:textAllCaps="false"
+                    android:textColor="#121318"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:text="Trò chuyện trực tiếp với bé"
+                android:textColor="#ECEFF6"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/etChatInput"
+                    android:layout_width="0dp"
+                    android:layout_height="40dp"
+                    android:layout_marginEnd="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:hint="Nhắn gì đó cho bé..."
+                    android:paddingHorizontal="10dp"
+                    android:textColor="#FFFFFF"
+                    android:textColorHint="#7B8299"
+                    android:textSize="12.5sp" />
+
+                <Button
+                    android:id="@+id/btnSendChat"
+                    android:layout_width="76dp"
+                    android:layout_height="40dp"
+                    android:background="@drawable/bg_btn_secondary"
+                    android:text="Gửi"
+                    android:textAllCaps="false"
+                    android:textColor="#63E6BE"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/tvChatReply"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Bé đang lắng nghe bạn..."
+                android:textColor="#63E6BE"
+                android:textSize="12.5sp" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>
