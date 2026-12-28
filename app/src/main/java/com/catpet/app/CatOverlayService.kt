@@ -376,7 +376,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         }
 
         engine.platforms = if (CatPrefs.isPlatformClimbEnabled(this)) PlatformStore.ledges else emptyList()
-        // Tu dong ne ban phim khi nguoi dung dang go + tam bat xuyen cham 100% khi ban phim mo!
+        // Tu dong ne ban phim (dung o mep TREN ban phim) va LUON giu tuong tac cham/keo duoc ca khi ban phim dang mo!
         val defaultBottom = (resources.displayMetrics.density * 62f).coerceAtLeast(110f)
         val imeTop = PlatformStore.keyboardTopPx
         val imeOpen = imeTop < engine.worldH - defaultBottom
@@ -392,9 +392,11 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         if (v != null && lp != null) {
             if (isInteractiveMode) {
                 var needsLayout = false
-                if (imeOpen != wasImeOpen) {
-                    wasImeOpen = imeOpen
-                    lp.flags = if (imeOpen) {
+                // Neu AccessibilityService dang bat -> de lop TYPE_ACCESSIBILITY_OVERLAY bat cham (tren ca bong bong chat & ban phim!)
+                val shouldPassThrough = PlatformStore.serviceConnected
+                val currentlyPassThrough = (lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) != 0
+                if (shouldPassThrough != currentlyPassThrough) {
+                    lp.flags = if (shouldPassThrough) {
                         lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                     } else {
                         lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
@@ -403,7 +405,6 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                 }
                 val nx = (engine.x - lp.width * 0.5f).toInt()
                 val ny = (engine.y - engine.altitude - lp.height * 0.78f).toInt()
-                // Cap nhat dong bo ngay khi doi >= 1px va KHONG bu subX/subY de tranh hien tuong nhay nguoc 1 frame cua SurfaceFlinger!
                 if (needsLayout || nx != lp.x || ny != lp.y) {
                     lp.x = nx
                     lp.y = ny

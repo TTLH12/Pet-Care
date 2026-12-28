@@ -14,9 +14,12 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Choreographer
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -38,6 +41,8 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
     private var keyguardManager: KeyguardManager? = null
     private var powerManager: PowerManager? = null
     private var lockView: LockCatView? = null
+    private var touchCatcherView: View? = null
+    private var touchCatcherLp: WindowManager.LayoutParams? = null
     private val lockEngine = CatEngine()
     private val lockRenderer = CatCanvasRenderer()
     private var isScreenOn = true
@@ -214,10 +219,106 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
             lockOverlayShowing = true
             lastFrameNs = 0L
             Choreographer.getInstance().postFrameCallback(this)
+            ensureTouchCatcher()
         } catch (_: Exception) {
             lockView = null
             lockOverlayShowing = false
         }
+    }
+
+    private fun ensureTouchCatcher() {
+        if (touchCatcherView != null) return
+        val wm = windowManager ?: return
+        val density = resources.displayMetrics.density
+        val size = (86f * density).toInt().coerceIn(170, 300)
+        val lp = WindowManager.LayoutParams(
+            size,
+            size,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = -500
+            y = -500
+        }
+        val catcher = object : View(this) {
+            private var vt: VelocityTracker? = null
+            private var downX = 0f
+            private var downY = 0f
+            private var startX = 0f
+            private var startY = 0f
+            private var downTime = 0L
+            private var lastTapMs = 0L
+            private var dragging = false
+
+            override fun onTouchEvent(event: MotionEvent): Boolean {
+                val eng = PlatformStore.sharedEngine ?: return false
+                if (!CatPrefs.isInteractive(this@CatPlatformAccessibilityService)) return false
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX
+                        downY = event.rawY
+                        startX = eng.x
+                        startY = eng.y
+                        downTime = SystemClock.uptimeMillis()
+                        dragging = false
+                        vt?.recycle()
+                        vt = VelocityTracker.obtain().apply { addMovement(event) }
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        vt?.addMovement(event)
+                        val dx = event.rawX - downX
+                        val dy = event.rawY - downY
+                        if (!dragging && kotlin.math.abs(dx) + kotlin.math.abs(dy) > 20f) {
+                            dragging = true
+                            eng.startHold()
+                        }
+                        if (dragging) {
+                            vt?.computeCurrentVelocity(1000)
+                            eng.x = (startX + dx).coerceIn(eng.marginX, eng.worldW - eng.marginX)
+                            eng.y = (startY + dy).coerceIn(eng.marginTop, eng.worldH - eng.marginBottom)
+                            eng.updateHoldVelocity(vt?.xVelocity ?: 0f)
+                        }
+                        return true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        vt?.computeCurrentVelocity(1000)
+                        if (dragging) {
+                            eng.releaseHold(vt?.xVelocity ?: 0f, vt?.yVelocity ?: 0f)
+                        } else {
+                            val now = SystemClock.uptimeMillis()
+                            if (now - downTime > 360L) eng.petCat()
+                            else if (now - lastTapMs < 320L) eng.doubleTapDash()
+                            else eng.tapCat()
+                            lastTapMs = now
+                        }
+                        vt?.recycle()
+                        vt = null
+                        return true
+                    }
+                }
+                return super.onTouchEvent(event)
+            }
+        }
+        try {
+            wm.addView(catcher, lp)
+            touchCatcherView = catcher
+            touchCatcherLp = lp
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun removeTouchCatcher() {
+        touchCatcherView?.let { v ->
+            try {
+                if (v.isAttachedToWindow) windowManager?.removeView(v)
+            } catch (_: Exception) {
+            }
+        }
+        touchCatcherView = null
+        touchCatcherLp = null
     }
 
     private fun hideLockOverlay() {
@@ -230,6 +331,7 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
             }
         }
         lockView = null
+        removeTouchCatcher()
     }
 
     override fun doFrame(frameTimeNanos: Long) {
@@ -275,6 +377,24 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
             }
             lockEngine.step(dt)
         }
+        // Dong bo vi tri o bat cham TYPE_ACCESSIBILITY_OVERLAY bam sat meo (hoat dong ca trong bong bong chat & khi mo ban phim!)
+        val tView = touchCatcherView
+        val tLp = touchCatcherLp
+        val se = PlatformStore.sharedEngine
+        val wantTouch = !locked && PlatformStore.overlayServiceActive && CatPrefs.isInteractive(this) && se != null
+        if (tView != null && tLp != null) {
+            val nx = if (wantTouch && se != null) (se.x - tLp.width * 0.5f).toInt() else -900
+            val ny = if (wantTouch && se != null) (se.y - se.altitude - tLp.height * 0.85f).toInt() else -900
+            if (kotlin.math.abs(nx - tLp.x) >= 4 || kotlin.math.abs(ny - tLp.y) >= 4) {
+                tLp.x = nx
+                tLp.y = ny
+                try {
+                    if (tView.isAttachedToWindow) windowManager?.updateViewLayout(tView, tLp)
+                } catch (_: Exception) {
+                }
+            }
+        }
+
         lockView?.invalidate()
         Choreographer.getInstance().postFrameCallback(this)
     }
