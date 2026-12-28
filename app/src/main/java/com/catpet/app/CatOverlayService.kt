@@ -63,6 +63,9 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
     private var lastSeenContextEmoteMs = 0L
     private var lastMusicCheckMs = 0L
     private var lastCareTickMs = 0L
+    private var nextSocialMs = 0L
+    private var socialInitiator = 0 // 0 = none, 1 = pet1 -> pet2, 2 = pet2 -> pet1
+    private var socialStartedMs = 0L
 
     private var overlayView: OverlayCatView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -443,11 +446,50 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             engine2.marginBottom = engine.marginBottom
             engine2.calmStayPut = engine.calmStayPut
             engine2.step(dt)
-            // Giu khoang cach nhe de 2 be khong dung chong len nhau
+
+            // Tuong tac ngau nhien giua 2 be (random 25s..115s, khong qua 2 phut): 1 be chay lai xoa dau be kia!
+            if (nextSocialMs == 0L) {
+                nextSocialMs = nowUp + peekRng.nextLong(20_000L, 65_000L)
+            }
+            if (socialInitiator == 0 && nowUp >= nextSocialMs) {
+                val busy = engine.state in listOf(CatState.HELD, CatState.FALL, CatState.DANCE_MUSIC) ||
+                    engine2.state in listOf(CatState.HELD, CatState.FALL, CatState.DANCE_MUSIC)
+                if (!busy) {
+                    socialInitiator = if (peekRng.nextBoolean()) 1 else 2
+                    socialStartedMs = nowUp
+                    if (socialInitiator == 1) {
+                        engine.approachPartner(engine2.x, engine2.y)
+                    } else {
+                        engine2.approachPartner(engine.x, engine.y)
+                    }
+                } else {
+                    nextSocialMs = nowUp + 12_000L
+                }
+            } else if (socialInitiator != 0) {
+                val dxS = engine2.x - engine.x
+                val dyS = engine2.y - engine.y
+                val distS = sqrt(dxS * dxS + dyS * dyS)
+                if (distS <= 52f * engine.unitScale) {
+                    if (socialInitiator == 1) {
+                        engine.patPartner(engine2.x)
+                        engine2.petCat()
+                    } else {
+                        engine2.patPartner(engine.x)
+                        engine.petCat()
+                    }
+                    socialInitiator = 0
+                    nextSocialMs = nowUp + peekRng.nextLong(25_000L, 115_000L)
+                } else if (nowUp - socialStartedMs > 7000L) {
+                    socialInitiator = 0
+                    nextSocialMs = nowUp + peekRng.nextLong(25_000L, 115_000L)
+                }
+            }
+
+            // Giu khoang cach nhe de 2 be khong dung chong len nhau (tam noi long khi dang tien lai xoa dau!)
             val dx = engine2.x - engine.x
             val dy = engine2.y - engine.y
             val distSq = dx * dx + dy * dy
-            val minGap = 54f * engine.unitScale
+            val minGap = (if (socialInitiator != 0) 28f else 54f) * engine.unitScale
             if (distSq < minGap * minGap && engine.state != CatState.HELD && engine2.state != CatState.HELD) {
                 val dist = sqrt(distSq).coerceAtLeast(1f)
                 val push = (minGap - dist) * 0.08f

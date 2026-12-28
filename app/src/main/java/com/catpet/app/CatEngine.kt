@@ -293,6 +293,24 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         }
     }
 
+    fun approachPartner(partnerX: Float, partnerY: Float) {
+        if (state == CatState.HELD || state == CatState.FALL) return
+        val side = if (x <= partnerX) -1f else 1f
+        targetX = (partnerX + side * 34f * unitScale).coerceIn(marginX, max(marginX, worldW - marginX))
+        targetY = partnerY.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+        hasExternalTarget = true
+        setState(CatState.WALK, 5.5f)
+    }
+
+    fun patPartner(partnerX: Float) {
+        if (state == CatState.HELD || state == CatState.FALL) return
+        targetYaw = if (partnerX >= x) 0.55f else -0.55f
+        lookX = if (partnerX >= x) 0.6f else -0.6f
+        setState(CatState.TAP_APP, 2.4f)
+        showEmote("❤", 2.4f)
+        spawnHeart()
+    }
+
     fun petCat() {
         if (state == CatState.HELD || state == CatState.FALL) return
         setState(CatState.PURR, 2.2f)
