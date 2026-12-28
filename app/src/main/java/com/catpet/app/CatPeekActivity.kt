@@ -22,6 +22,9 @@ class CatPeekActivity : Activity(), Choreographer.FrameCallback {
 
     private val engine = CatEngine()
     private val renderer = CatCanvasRenderer()
+    private val engine2 = CatEngine()
+    private val renderer2 = CatCanvasRenderer()
+    private var petCount = 1
     private lateinit var peekView: PeekView
     private var lastNs = 0L
     private var elapsed = 0f
@@ -62,18 +65,32 @@ class CatPeekActivity : Activity(), Choreographer.FrameCallback {
         } catch (_: Exception) {
         }
 
+        petCount = CatPrefs.getPetCount(this)
         renderer.eyeColor = CatPrefs.getEyeColor(this)
         renderer.bodyColor = CatPrefs.getCatColor(this)
+        renderer.species = CatPrefs.getSpecies(this)
+        renderer.accessory = CatPrefs.getAccessory(this)
         engine.allowRoamingY = false
         engine.yarnEnabled = false
+
+        renderer2.eyeColor = CatPrefs.getEyeColor2(this)
+        renderer2.bodyColor = CatPrefs.getCatColor2(this)
+        renderer2.species = CatPrefs.getSpecies2(this)
+        renderer2.accessory = CatPrefs.getAccessory2(this)
+        engine2.allowRoamingY = false
+        engine2.yarnEnabled = false
 
         peekView = PeekView(this)
         setContentView(peekView)
 
         val dm = resources.displayMetrics
         engine.configureBounds(dm.widthPixels.toFloat(), dm.heightPixels.toFloat(), dm.density, CatPrefs.getScale(this) * 1.15f)
-        engine.x = dm.widthPixels * 0.5f
+        engine.x = dm.widthPixels * (if (petCount >= 2) 0.34f else 0.5f)
         engine.y = dm.heightPixels.toFloat()
+
+        engine2.configureBounds(dm.widthPixels.toFloat(), dm.heightPixels.toFloat(), dm.density, CatPrefs.getScale(this) * 1.08f)
+        engine2.x = dm.widthPixels * 0.66f
+        engine2.y = dm.heightPixels.toFloat()
 
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -107,6 +124,11 @@ class CatPeekActivity : Activity(), Choreographer.FrameCallback {
         }
 
         engine.step(dt)
+        if (petCount >= 2) {
+            engine2.lookX = -engine.lookX
+            engine2.targetYaw = -engine.targetYaw
+            engine2.step(dt)
+        }
         peekView.invalidate()
 
         if (elapsed >= totalDuration) {
@@ -155,7 +177,12 @@ class CatPeekActivity : Activity(), Choreographer.FrameCallback {
 
             val hideOffset = engine.unitScale * 76f
             val peekY = height.toFloat() + (1f - rise) * hideOffset - rise * (engine.unitScale * 18f)
-            renderer.drawCat(canvas, engine, width * 0.5f, peekY, showGroundShadow = false)
+            if (petCount >= 2) {
+                renderer.drawCat(canvas, engine, width * 0.34f, peekY, showGroundShadow = false)
+                renderer2.drawCat(canvas, engine2, width * 0.66f, peekY + engine.unitScale * 3f, showGroundShadow = false)
+            } else {
+                renderer.drawCat(canvas, engine, width * 0.5f, peekY, showGroundShadow = false)
+            }
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {

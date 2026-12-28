@@ -47,6 +47,9 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
     private var touchCatcherLp2: WindowManager.LayoutParams? = null
     private val lockEngine = CatEngine()
     private val lockRenderer = CatCanvasRenderer()
+    private val lockEngine2 = CatEngine()
+    private val lockRenderer2 = CatCanvasRenderer()
+    private var lockPetCount = 1
     private var isScreenOn = true
     private var lastFrameNs = 0L
     private var lockOverlayShowing = false
@@ -184,6 +187,7 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
     private fun showLockOverlay() {
         val wm = windowManager ?: return
         val dm = resources.displayMetrics
+        lockPetCount = CatPrefs.getPetCount(this)
         lockRenderer.eyeColor = CatPrefs.getEyeColor(this)
         lockRenderer.bodyColor = CatPrefs.getCatColor(this)
         lockRenderer.accessory = CatPrefs.getAccessory(this)
@@ -198,8 +202,25 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
             dm.density,
             CatPrefs.getScale(this)
         )
-        lockEngine.x = dm.widthPixels * 0.5f
+        lockEngine.x = dm.widthPixels * 0.35f
         lockEngine.y = dm.heightPixels * 0.48f
+
+        lockRenderer2.eyeColor = CatPrefs.getEyeColor2(this)
+        lockRenderer2.bodyColor = CatPrefs.getCatColor2(this)
+        lockRenderer2.accessory = CatPrefs.getAccessory2(this)
+        lockRenderer2.species = CatPrefs.getSpecies2(this)
+        lockEngine2.emotesEnabled = CatPrefs.isEmotesEnabled(this)
+        lockEngine2.speedMultiplier = CatPrefs.getSpeed(this) * 0.94f
+        lockEngine2.allowRoamingY = true
+        lockEngine2.yarnEnabled = false
+        lockEngine2.configureBounds(
+            dm.widthPixels.toFloat(),
+            dm.heightPixels.toFloat(),
+            dm.density,
+            CatPrefs.getScale(this) * 0.94f
+        )
+        lockEngine2.x = dm.widthPixels * 0.68f
+        lockEngine2.y = dm.heightPixels * 0.54f
 
         val view = LockCatView(this)
         val lp = WindowManager.LayoutParams(
@@ -387,6 +408,7 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         // Khi mo khoa va CatOverlayService dang chay -> ve dung sharedEngine (khong step trung!)
         // Khi khoa may -> dung lockEngine rieng cho man hinh khoa / AOD
         if (locked) {
+            lockPetCount = CatPrefs.getPetCount(this)
             if (CatPrefs.isPlatformClimbEnabled(this)) {
                 val detected = PlatformStore.ledges
                 lockEngine.platforms = if (detected.isNotEmpty()) {
@@ -407,6 +429,14 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
                 lockEngine.platforms = emptyList()
             }
             lockEngine.step(dt)
+            if (lockPetCount >= 2) {
+                lockRenderer2.bodyColor = CatPrefs.getCatColor2(this)
+                lockRenderer2.eyeColor = CatPrefs.getEyeColor2(this)
+                lockRenderer2.species = CatPrefs.getSpecies2(this)
+                lockRenderer2.accessory = CatPrefs.getAccessory2(this)
+                lockEngine2.platforms = lockEngine.platforms
+                lockEngine2.step(dt)
+            }
         }
         // Dong bo vi tri ca 2 o bat cham TYPE_ACCESSIBILITY_OVERLAY bam sat Be 1 va Be 2!
         syncTouchCatcher(touchCatcherView, touchCatcherLp, PlatformStore.sharedEngine, !locked && PlatformStore.overlayServiceActive && CatPrefs.isInteractive(this))
@@ -455,7 +485,17 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
                     return
                 }
             }
-            lockRenderer.drawCat(canvas, lockEngine, lockEngine.x, lockEngine.y, showGroundShadow = true)
+            if (lockPetCount >= 2) {
+                if (lockEngine.y <= lockEngine2.y) {
+                    lockRenderer.drawCat(canvas, lockEngine, lockEngine.x, lockEngine.y, showGroundShadow = true)
+                    lockRenderer2.drawCat(canvas, lockEngine2, lockEngine2.x, lockEngine2.y, showGroundShadow = true)
+                } else {
+                    lockRenderer2.drawCat(canvas, lockEngine2, lockEngine2.x, lockEngine2.y, showGroundShadow = true)
+                    lockRenderer.drawCat(canvas, lockEngine, lockEngine.x, lockEngine.y, showGroundShadow = true)
+                }
+            } else {
+                lockRenderer.drawCat(canvas, lockEngine, lockEngine.x, lockEngine.y, showGroundShadow = true)
+            }
         }
     }
 
