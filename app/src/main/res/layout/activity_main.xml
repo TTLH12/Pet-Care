@@ -1002,19 +1002,28 @@
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
-            <Switch
-                android:id="@+id/swAiEnabled"
+            <Button
+                android:id="@+id/btnToggleAi"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_btn_primary"
+                android:text="AI đang BẬT — Bấm để tắt"
+                android:textAllCaps="false"
+                android:textColor="#121318"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:id="@+id/layoutAiControls"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="Quay lưng nhìn màn hình &amp; bình luận thông minh"
-                android:textColor="#ECEFF6"
-                android:textSize="12.5sp" />
+                android:orientation="vertical">
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
+                android:layout_marginTop="6dp"
                 android:text="Tự động bỏ qua app ngân hàng / ví / mật khẩu. Không nhập API Key vẫn chạy bình luận offline."
                 android:textColor="#8B91A6"
                 android:textSize="11sp" />
@@ -1098,6 +1107,7 @@
                 android:text="Bé đang lắng nghe bạn..."
                 android:textColor="#63E6BE"
                 android:textSize="12.5sp" />
+            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

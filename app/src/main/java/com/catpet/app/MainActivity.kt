@@ -64,7 +64,8 @@ class MainActivity : Activity() {
     private lateinit var swCalmTyping: Switch
     private lateinit var swAutoUpdate: Switch
     private lateinit var btnCheckUpdate: Button
-    private lateinit var swAiEnabled: Switch
+    private lateinit var btnToggleAi: Button
+    private lateinit var layoutAiControls: android.view.View
     private lateinit var etGeminiKey: EditText
     private lateinit var btnSaveKey: Button
     private lateinit var etChatInput: EditText
@@ -151,7 +152,8 @@ class MainActivity : Activity() {
         swCalmTyping = findViewById(R.id.swCalmTyping)
         swAutoUpdate = findViewById(R.id.swAutoUpdate)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
-        swAiEnabled = findViewById(R.id.swAiEnabled)
+        btnToggleAi = findViewById(R.id.btnToggleAi)
+        layoutAiControls = findViewById(R.id.layoutAiControls)
         etGeminiKey = findViewById(R.id.etGeminiKey)
         btnSaveKey = findViewById(R.id.btnSaveKey)
         etChatInput = findViewById(R.id.etChatInput)
@@ -407,8 +409,16 @@ class MainActivity : Activity() {
         swAutoUpdate.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setAutoUpdateEnabled(this, isChecked) }
         btnCheckUpdate.setOnClickListener { checkForUpdates(silent = false) }
 
-        swAiEnabled.isChecked = CatPrefs.isAiEnabled(this)
-        swAiEnabled.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setAiEnabled(this, isChecked) }
+        btnToggleAi.setOnClickListener {
+            val next = !CatPrefs.isAiEnabled(this)
+            CatPrefs.setAiEnabled(this, next)
+            if (!next) {
+                PlatformStore.sharedEngine?.speechTimer = 0f
+                PlatformStore.sharedEngine2?.speechTimer = 0f
+            }
+            refreshAiUi()
+        }
+        refreshAiUi()
 
         etGeminiKey.setText(CatPrefs.getGeminiApiKey(this))
         btnSaveKey.setOnClickListener {
@@ -436,6 +446,20 @@ class MainActivity : Activity() {
 
         refreshCareUi()
         highlightSelections()
+    }
+
+    private fun refreshAiUi() {
+        val on = CatPrefs.isAiEnabled(this)
+        layoutAiControls.visibility = if (on) android.view.View.VISIBLE else android.view.View.GONE
+        if (on) {
+            btnToggleAi.text = "AI đang BẬT — Bấm để tắt"
+            btnToggleAi.setBackgroundResource(R.drawable.bg_btn_primary)
+            btnToggleAi.setTextColor(0xFF121318.toInt())
+        } else {
+            btnToggleAi.text = "AI đang TẮT — Bấm để bật"
+            btnToggleAi.setBackgroundResource(R.drawable.bg_btn_secondary)
+            btnToggleAi.setTextColor(0xFFFFFFFF.toInt())
+        }
     }
 
     private fun refreshCareUi() {
