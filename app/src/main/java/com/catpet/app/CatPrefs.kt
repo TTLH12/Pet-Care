@@ -67,6 +67,7 @@ object CatPrefs {
     const val SPECIES_CAT = "cat"
     const val SPECIES_DOG = "dog"
     const val SPECIES_BUNNY = "bunny"
+    const val SPECIES_BEAN = "bean"
 
     val COLOR_GOLD = Color.parseColor("#FFD43B")
     val COLOR_MINT = Color.parseColor("#63E6BE")

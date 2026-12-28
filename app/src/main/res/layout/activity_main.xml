@@ -774,12 +774,24 @@
                     android:id="@+id/btnSpeciesBunny"
                     android:layout_width="0dp"
                     android:layout_height="34dp"
+                    android:layout_marginEnd="6dp"
                     android:layout_weight="1"
                     android:background="@drawable/bg_chip"
                     android:text="Thỏ"
                     android:textAllCaps="false"
                     android:textColor="#FFFFFF"
-                    android:textSize="12sp" />
+                    android:textSize="11.5sp" />
+
+                <Button
+                    android:id="@+id/btnSpeciesBean"
+                    android:layout_width="0dp"
+                    android:layout_height="34dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip"
+                    android:text="Bean xanh"
+                    android:textAllCaps="false"
+                    android:textColor="#63E6BE"
+                    android:textSize="11.5sp" />
             </LinearLayout>
 
             <TextView

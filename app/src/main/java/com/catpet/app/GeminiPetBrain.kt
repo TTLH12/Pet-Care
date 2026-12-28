@@ -51,6 +51,7 @@ object GeminiPetBrain {
         val speciesVn = when (species) {
             CatPrefs.SPECIES_DOG -> "chú chó con tinh nghịch"
             CatPrefs.SPECIES_BUNNY -> "bé thỏ con dễ thương"
+            CatPrefs.SPECIES_BEAN -> "nhân vật Green Bean mặc áo trùm đầu vui tính, hơi lầy kiểu Roblox"
             else -> "chú mèo con thông minh, hơi lầy nhưng rất quan tâm chủ"
         }
 
@@ -86,6 +87,7 @@ object GeminiPetBrain {
         val speciesVn = when (species) {
             CatPrefs.SPECIES_DOG -> "chú chó con dễ thương"
             CatPrefs.SPECIES_BUNNY -> "bé thỏ con ngoan ngoãn"
+            CatPrefs.SPECIES_BEAN -> "nhân vật Green Bean mặc mũ trùm đầu vui tính kiểu Roblox"
             else -> "chú mèo con thông minh, dễ thương"
         }
 

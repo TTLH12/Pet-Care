@@ -126,6 +126,11 @@ class CatCanvasRenderer {
         drawOriginY: Float = engine.y,
         showGroundShadow: Boolean = true
     ) {
+        if (species == CatPrefs.SPECIES_BEAN) {
+            drawGreenBeanCharacter(canvas, engine, drawOriginX, drawOriginY, showGroundShadow)
+            return
+        }
+
         val u = engine.unitScale
         val outlinePx = 4.3f * u
 
@@ -277,6 +282,254 @@ class CatCanvasRenderer {
         drawAccessories(canvas, engine, headX, headY, chestX, chestY)
 
         // ---------- PASS 4: HAT ZZZ / TIM / SPARK + BONG BONG BIEU CAM + LOI THOAI AI ----------
+        drawParticles(canvas, engine)
+        drawEmoteBubble(canvas, engine, headX, headY)
+        drawSpeechBubble(canvas, engine, headX, headY)
+
+        canvas.restore()
+    }
+
+    /**
+     * Ve nhan vat Green Bean (Roblox Hooded Green Guy) dung ty le chibi sticker:
+     * - Than xanh la (#3E9B3B), 2 tay & 2 chan hinh khoi bo tron cu dong khop that
+     * - Mu trum dau mau reu dam vien hoa van vang (#E8C635) + bong den ben trong
+     * - Khuon mat Roblox co dien: 2 mat den doc + mieng cuoi co cham nho ben phai
+     * - Ho tro day du: di bo, nhay, ngoi, ngu, bi be, lac lu deo tai nghe, quay lung xem man hinh!
+     */
+    private fun drawGreenBeanCharacter(
+        canvas: Canvas,
+        engine: CatEngine,
+        drawOriginX: Float,
+        drawOriginY: Float,
+        showGroundShadow: Boolean
+    ) {
+        val u = engine.unitScale
+        val outlinePx = (3.4f * u).coerceIn(4.2f, 12.5f)
+        val yaw = engine.bodyYaw
+        val sit = engine.sitBlend
+        val nap = engine.napBlend
+        val held = engine.heldBlend
+        val trip = engine.tripBlend
+        val dance = engine.danceBlend
+        val backView = engine.backViewBlend >= 0.55f
+        val breathe = sin(engine.breathePhase) * 0.7f
+        val hop = if (engine.gaitAmp > 0.05f) abs(sin(engine.gaitPhase)) * 3.8f * engine.gaitAmp else 0f
+        val danceBob = if (dance > 0.05f) abs(sin(engine.totalTime * 7.8f)) * 7.2f * dance else 0f
+        val danceSway = if (dance > 0.05f) sin(engine.totalTime * 3.9f) * 3.2f * dance else 0f
+
+        // 1. Bong mat dat
+        if (showGroundShadow && held < 0.8f) {
+            val altFactor = (1f - (engine.altitude / (140f * u)).coerceIn(0f, 0.72f))
+            val shadowRx = (21f + nap * 8f) * u * altFactor * (1f - held)
+            val shadowRy = 5.6f * u * altFactor * (1f - held)
+            shadowFill.alpha = (54 * altFactor * (1f - held)).toInt()
+            tmpRect.set(
+                drawOriginX - shadowRx,
+                drawOriginY - shadowRy + 2f * u,
+                drawOriginX + shadowRx,
+                drawOriginY + shadowRy + 2f * u
+            )
+            canvas.drawOval(tmpRect, shadowFill)
+        }
+
+        canvas.save()
+        canvas.translate(drawOriginX, drawOriginY - engine.altitude)
+        if (held > 0.05f) {
+            canvas.translate(0f, -54f * u)
+            canvas.rotate(Math.toDegrees((engine.holdSwing * 0.75f).toDouble()).toFloat())
+            canvas.translate(0f, 54f * u)
+        }
+        canvas.scale(u * engine.squashX, u * engine.squashY)
+
+        // Toa do noi bo (goc 0,0 la chan cham dat)
+        val bodyCenterX = danceSway
+        val dropY = sit * 10.5f + nap * 20.0f + trip * 16.0f
+        val torsoBotY = -19.5f - hop + dropY - danceBob * 0.5f
+        val torsoTopY = -43.5f - hop + dropY + breathe * 0.4f - danceBob * 0.7f
+        val headX = bodyCenterX + engine.headYaw * 3.5f
+        val headY = torsoTopY - 14.5f - danceBob * 0.25f
+
+        val phase = engine.gaitPhase
+        val stride = 7.5f * engine.gaitAmp * (if (yaw >= 0f) 1f else -1f)
+        val lift = 5.5f * engine.gaitAmp
+        val armSwing = 7.5f * engine.gaitAmp
+
+        val greenMain = Color.parseColor("#3E9B3B")
+        val greenDark = Color.parseColor("#2E7D2C")
+        val greenLight = Color.parseColor("#57B853")
+        val hoodOuter = Color.parseColor("#4B553E")
+        val hoodInner = Color.parseColor("#181C15")
+        val trimGold = Color.parseColor("#E8C635")
+        val trimDark = Color.parseColor("#383E26")
+
+        fun drawBeanBody(paint: Paint, isOutline: Boolean) {
+            val legStroke = if (isOutline) (paint.strokeWidth + 8.6f) else 8.6f
+            val armStroke = if (isOutline) (paint.strokeWidth + 7.2f) else 7.2f
+            tailStrokePaint.color = paint.color
+            tailStrokePaint.strokeCap = Paint.Cap.ROUND
+
+            // 2 chan Roblox tron vung chac
+            tailStrokePaint.strokeWidth = legStroke
+            val lLegTopX = bodyCenterX - 6.8f
+            val rLegTopX = bodyCenterX + 6.8f
+            val legTopY = torsoBotY - 2f
+            if (held > 0.1f) {
+                val sw = sin(engine.totalTime * 5.8f) * 3.2f * held
+                canvas.drawLine(lLegTopX, legTopY, lLegTopX - 1.5f + sw, legTopY + 18f, tailStrokePaint)
+                canvas.drawLine(rLegTopX, legTopY, rLegTopX + 1.5f - sw, legTopY + 18f, tailStrokePaint)
+            } else if (sit > 0.45f || nap > 0.45f) {
+                val dir = if (yaw >= 0f) 1f else -1f
+                canvas.drawLine(lLegTopX, legTopY, lLegTopX + dir * 8.5f, -3.5f, tailStrokePaint)
+                canvas.drawLine(rLegTopX, legTopY, rLegTopX + dir * 10.5f, -3.5f, tailStrokePaint)
+            } else {
+                val lPx = lLegTopX - cos(phase) * stride
+                val lPy = -3.8f - max(0f, sin(phase)) * lift
+                val rPx = rLegTopX - cos(phase + Math.PI.toFloat()) * stride
+                val rPy = -3.8f - max(0f, sin(phase + Math.PI.toFloat())) * lift
+                canvas.drawLine(lLegTopX, legTopY, lPx, lPy, tailStrokePaint)
+                canvas.drawLine(rLegTopX, legTopY, rPx, rPy, tailStrokePaint)
+            }
+
+            // 2 tay Roblox co bap nho gon
+            tailStrokePaint.strokeWidth = armStroke
+            val lArmX = bodyCenterX - 14.5f
+            val rArmX = bodyCenterX + 14.5f
+            val armTopY = torsoTopY + 4.5f
+            val lWave = if (engine.tapBlend > 0.1f || engine.swatBlend > 0.1f) -14f - sin(engine.swatPhase) * 6f
+            else if (dance > 0.2f) -8f + sin(engine.totalTime * 7.8f) * 5f
+            else if (held > 0.1f) -10f + sin(engine.totalTime * 6f) * 3f
+            else sin(phase) * armSwing
+            val rWave = if (dance > 0.2f) -8f - sin(engine.totalTime * 7.8f) * 5f
+            else if (held > 0.1f) -10f - sin(engine.totalTime * 6f) * 3f
+            else -sin(phase) * armSwing
+            canvas.drawLine(lArmX, armTopY, lArmX - 4.2f, armTopY + 16.5f + lWave, tailStrokePaint)
+            canvas.drawLine(rArmX, armTopY, rArmX + 4.2f, armTopY + 16.5f + rWave, tailStrokePaint)
+
+            // Than Roblox (hinh chu nhat bo tron vai & eo)
+            tmpRect.set(bodyCenterX - 13.5f, torsoTopY, bodyCenterX + 13.5f, torsoBotY + 1.5f)
+            canvas.drawRoundRect(tmpRect, 6.0f, 6.0f, paint)
+
+            // Mu trum dau (hood) bao quanh dau
+            tmpRect.set(headX - 15.8f, headY - 15.2f, headX + 15.8f, headY + 13.5f)
+            canvas.drawRoundRect(tmpRect, 12.0f, 12.0f, paint)
+        }
+
+        // PASS 0: Bong sau vien sticker
+        canvas.save()
+        canvas.translate(0f, 2.2f)
+        rimShadowPaint.strokeWidth = outlinePx / u * 2f + 1.8f
+        drawBeanBody(rimShadowPaint, true)
+        canvas.restore()
+
+        // PASS 1: Vien trang sticker sac net
+        whitePaint.color = Color.WHITE
+        whitePaint.strokeWidth = (outlinePx / u) * 2f
+        drawBeanBody(whitePaint, true)
+
+        // PASS 2: Than xanh la dac
+        detailPaint.style = Paint.Style.FILL
+        detailPaint.alpha = 255
+        detailPaint.color = greenMain
+        drawBeanBody(detailPaint, false)
+
+        // Tao khoi nhe o bung/nguc xanh la
+        detailPaint.color = greenLight
+        tmpRect.set(bodyCenterX - 9.0f, torsoTopY + 2.5f, bodyCenterX + 9.0f, torsoTopY + 13.0f)
+        canvas.drawRoundRect(tmpRect, 4.5f, 4.5f, detailPaint)
+        detailPaint.color = greenDark
+        tmpRect.set(bodyCenterX - 12.5f, torsoBotY - 3.0f, bodyCenterX + 12.5f, torsoBotY + 1.5f)
+        canvas.drawRoundRect(tmpRect, 3.0f, 3.0f, detailPaint)
+
+        // PASS 3: Mu trum dau (Hood) + vien hoa van vang + mat Roblox
+        canvas.save()
+        canvas.translate(headX, headY)
+        canvas.rotate(Math.toDegrees(engine.headTilt.toDouble()).toFloat())
+
+        // Lop mu reu ben ngoai
+        detailPaint.style = Paint.Style.FILL
+        detailPaint.color = hoodOuter
+        tmpRect.set(-15.8f, -15.2f, 15.8f, 13.5f)
+        canvas.drawRoundRect(tmpRect, 12.0f, 12.0f, detailPaint)
+
+        // Vien hoa van vang dac trung cua chiec mu trum!
+        detailPaint.style = Paint.Style.STROKE
+        detailPaint.strokeWidth = 3.0f
+        detailPaint.color = trimGold
+        tmpRect.set(-13.8f, -13.4f, 13.8f, 11.8f)
+        canvas.drawRoundRect(tmpRect, 10.2f, 10.2f, detailPaint)
+
+        detailPaint.strokeWidth = 1.1f
+        detailPaint.color = trimDark
+        tmpRect.set(-13.8f, -13.4f, 13.8f, 11.8f)
+        canvas.drawRoundRect(tmpRect, 10.2f, 10.2f, detailPaint)
+
+        if (!backView) {
+            // Bong den ben trong mu trum
+            detailPaint.style = Paint.Style.FILL
+            detailPaint.color = hoodInner
+            tmpRect.set(-11.8f, -11.4f, 11.8f, 10.0f)
+            canvas.drawRoundRect(tmpRect, 8.6f, 8.6f, detailPaint)
+
+            // Khuon mat xanh la hinh vien thuoc (Roblox Head)
+            detailPaint.color = greenMain
+            tmpRect.set(-9.6f, -9.2f, 9.6f, 9.4f)
+            canvas.drawRoundRect(tmpRect, 6.2f, 6.2f, detailPaint)
+
+            // Highlight nhe tren tran
+            detailPaint.color = greenLight
+            tmpRect.set(-6.5f, -8.0f, 6.5f, -3.5f)
+            canvas.drawRoundRect(tmpRect, 3.0f, 3.0f, detailPaint)
+
+            // 2 mat den doc & nu cuoi Roblox co dien (co cham luoi nho ben phai!)
+            val fx = engine.headYaw * 2.8f + engine.lookX * 1.1f
+            val fy = engine.headPitch * 2.0f
+            detailPaint.color = Color.parseColor("#141618")
+            if (engine.blink > 0.65f || nap > 0.5f) {
+                detailPaint.style = Paint.Style.STROKE
+                detailPaint.strokeWidth = 1.6f
+                canvas.drawLine(fx - 5.0f, fy - 2.2f, fx - 1.6f, fy - 2.2f, detailPaint)
+                canvas.drawLine(fx + 1.6f, fy - 2.2f, fx + 5.0f, fy - 2.2f, detailPaint)
+            } else {
+                detailPaint.style = Paint.Style.FILL
+                canvas.drawOval(fx - 4.4f, fy - 4.4f, fx - 1.8f, fy - 0.3f, detailPaint)
+                canvas.drawOval(fx + 1.8f, fy - 4.4f, fx + 4.4f, fy - 0.3f, detailPaint)
+            }
+
+            // Mieng cuoi cong + dau cham nho tinh nghich ben phai
+            detailPaint.style = Paint.Style.STROKE
+            detailPaint.strokeWidth = 1.65f
+            detailPaint.strokeCap = Paint.Cap.ROUND
+            tmpPath.reset()
+            tmpPath.moveTo(fx - 4.6f, fy + 2.2f)
+            tmpPath.quadTo(fx, fy + 8.0f, fx + 4.6f, fy + 2.2f)
+            canvas.drawPath(tmpPath, detailPaint)
+            detailPaint.style = Paint.Style.FILL
+            canvas.drawCircle(fx + 2.4f, fy + 5.6f, 1.35f, detailPaint)
+        } else {
+            // Quay lung lai xem man hinh -> thay mat sau cua mu trum reu!
+            detailPaint.style = Paint.Style.FILL
+            detailPaint.color = Color.parseColor("#3B4430")
+            tmpRect.set(-10.5f, -10.5f, 10.5f, 9.5f)
+            canvas.drawRoundRect(tmpRect, 8.0f, 8.0f, detailPaint)
+        }
+
+        // Tai nghe khi phat nhac
+        if (engine.isMusicPlaying && engine.danceBlend > 0.25f) {
+            detailPaint.style = Paint.Style.STROKE
+            detailPaint.color = Color.parseColor("#63E6BE")
+            detailPaint.strokeWidth = 2.4f
+            canvas.drawArc(-18.5f, -18.5f, 18.5f, 14.5f, 195f, 150f, false, detailPaint)
+            detailPaint.style = Paint.Style.FILL
+            detailPaint.color = Color.parseColor("#1D202A")
+            tmpRect.set(-20.8f, -5.0f, -15.2f, 5.5f)
+            canvas.drawRoundRect(tmpRect, 2.5f, 2.5f, detailPaint)
+            tmpRect.set(15.2f, -5.0f, 20.8f, 5.5f)
+            canvas.drawRoundRect(tmpRect, 2.5f, 2.5f, detailPaint)
+        }
+
+        canvas.restore()
+
+        // PASS 4: Particles + Emote + Speech bubble
         drawParticles(canvas, engine)
         drawEmoteBubble(canvas, engine, headX, headY)
         drawSpeechBubble(canvas, engine, headX, headY)

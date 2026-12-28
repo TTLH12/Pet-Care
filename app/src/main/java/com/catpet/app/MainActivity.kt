@@ -132,7 +132,8 @@ class MainActivity : Activity() {
         speciesButtons = listOf(
             findViewById<Button>(R.id.btnSpeciesCat) to CatPrefs.SPECIES_CAT,
             findViewById<Button>(R.id.btnSpeciesDog) to CatPrefs.SPECIES_DOG,
-            findViewById<Button>(R.id.btnSpeciesBunny) to CatPrefs.SPECIES_BUNNY
+            findViewById<Button>(R.id.btnSpeciesBunny) to CatPrefs.SPECIES_BUNNY,
+            findViewById<Button>(R.id.btnSpeciesBean) to CatPrefs.SPECIES_BEAN
         )
         accButtons = listOf(
             findViewById<Button>(R.id.btnAccNone) to CatPrefs.ACC_NONE,
