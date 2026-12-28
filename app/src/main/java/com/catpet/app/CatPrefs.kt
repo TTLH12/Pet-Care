@@ -23,6 +23,10 @@ object CatPrefs {
     const val KEY_SPEED = "cat_speed"
     const val KEY_EYE_COLOR = "eye_color"
     const val KEY_CAT_COLOR = "cat_color"
+    const val KEY_EYE_COLOR_2 = "eye_color_2"
+    const val KEY_CAT_COLOR_2 = "cat_color_2"
+    const val KEY_ACCESSORY_2 = "cat_accessory_2"
+    const val KEY_SPECIES_2 = "pet_species_2"
     const val KEY_THEME = "wallpaper_theme"
     const val KEY_YARN = "show_yarn"
     const val KEY_OVERLAY_RUNNING = "overlay_running"
@@ -190,6 +194,18 @@ object CatPrefs {
 
     fun getPetCount(context: Context): Int = prefs(context).getInt(KEY_PET_COUNT, 1).coerceIn(1, 2)
     fun setPetCount(context: Context, count: Int) { prefs(context).edit().putInt(KEY_PET_COUNT, count.coerceIn(1, 2)).apply() }
+
+    fun getEyeColor2(context: Context): Int = prefs(context).getInt(KEY_EYE_COLOR_2, COLOR_MINT)
+    fun setEyeColor2(context: Context, color: Int) { prefs(context).edit().putInt(KEY_EYE_COLOR_2, color).apply() }
+
+    fun getCatColor2(context: Context): Int = prefs(context).getInt(KEY_CAT_COLOR_2, CAT_ORANGE)
+    fun setCatColor2(context: Context, color: Int) { prefs(context).edit().putInt(KEY_CAT_COLOR_2, color).apply() }
+
+    fun getAccessory2(context: Context): String = prefs(context).getString(KEY_ACCESSORY_2, ACC_BOW) ?: ACC_BOW
+    fun setAccessory2(context: Context, acc: String) { prefs(context).edit().putString(KEY_ACCESSORY_2, acc).apply() }
+
+    fun getSpecies2(context: Context): String = prefs(context).getString(KEY_SPECIES_2, SPECIES_BUNNY) ?: SPECIES_BUNNY
+    fun setSpecies2(context: Context, species: String) { prefs(context).edit().putString(KEY_SPECIES_2, species).apply() }
 
     fun isAutoUpdateEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO_UPDATE, false)
     fun setAutoUpdateEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_AUTO_UPDATE, v).apply() }

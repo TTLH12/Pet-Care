@@ -142,14 +142,9 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                 engine2.speedMultiplier = sp
             }
             CatPrefs.KEY_PET_COUNT -> syncPetCount()
-            CatPrefs.KEY_CAT_COLOR -> {
-                renderer.bodyColor = CatPrefs.getCatColor(this)
-                applyPartnerAppearance()
-            }
-            CatPrefs.KEY_SPECIES -> {
-                renderer.species = CatPrefs.getSpecies(this)
-                applyPartnerAppearance()
-            }
+            CatPrefs.KEY_CAT_COLOR -> renderer.bodyColor = CatPrefs.getCatColor(this)
+            CatPrefs.KEY_SPECIES -> renderer.species = CatPrefs.getSpecies(this)
+            CatPrefs.KEY_EYE_COLOR_2, CatPrefs.KEY_CAT_COLOR_2, CatPrefs.KEY_SPECIES_2, CatPrefs.KEY_ACCESSORY_2 -> applyPartnerAppearance()
             CatPrefs.KEY_SIZE, CatPrefs.KEY_INTERACTIVE -> rebuildOverlayWindow()
         }
     }
@@ -501,18 +496,10 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
     }
 
     private fun applyPartnerAppearance() {
-        val mainColor = CatPrefs.getCatColor(this)
-        val mainSpecies = CatPrefs.getSpecies(this)
-        renderer2.bodyColor = when (mainColor) {
-            CatPrefs.CAT_BLACK -> CatPrefs.CAT_ORANGE
-            CatPrefs.CAT_ORANGE -> CatPrefs.CAT_CREAM
-            CatPrefs.CAT_CREAM -> CatPrefs.CAT_GRAY
-            CatPrefs.CAT_GRAY -> CatPrefs.CAT_PINK
-            else -> CatPrefs.CAT_BLACK
-        }
-        renderer2.eyeColor = if (CatPrefs.getEyeColor(this) == CatPrefs.COLOR_MINT) CatPrefs.COLOR_GOLD else CatPrefs.COLOR_MINT
-        renderer2.species = if (mainSpecies == CatPrefs.SPECIES_BUNNY) CatPrefs.SPECIES_CAT else CatPrefs.SPECIES_BUNNY
-        renderer2.accessory = if (CatPrefs.getAccessory(this) == CatPrefs.ACC_BOW) CatPrefs.ACC_COLLAR else CatPrefs.ACC_BOW
+        renderer2.bodyColor = CatPrefs.getCatColor2(this)
+        renderer2.eyeColor = CatPrefs.getEyeColor2(this)
+        renderer2.species = CatPrefs.getSpecies2(this)
+        renderer2.accessory = CatPrefs.getAccessory2(this)
         engine2.emotesEnabled = CatPrefs.isEmotesEnabled(this)
         engine2.speedMultiplier = CatPrefs.getSpeed(this) * 0.94f
     }

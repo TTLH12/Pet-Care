@@ -48,6 +48,9 @@ class MainActivity : Activity() {
     private lateinit var btnPetNow: Button
     private lateinit var btnCountOne: Button
     private lateinit var btnCountTwo: Button
+    private lateinit var btnEditPet1: Button
+    private lateinit var btnEditPet2: Button
+    private var editingPet = 1
     private lateinit var speciesButtons: List<Pair<Button, String>>
     private lateinit var accButtons: List<Pair<Button, String>>
     private lateinit var swMusicDance: Switch
@@ -116,6 +119,8 @@ class MainActivity : Activity() {
         btnPetNow = findViewById(R.id.btnPetNow)
         btnCountOne = findViewById(R.id.btnCountOne)
         btnCountTwo = findViewById(R.id.btnCountTwo)
+        btnEditPet1 = findViewById(R.id.btnEditPet1)
+        btnEditPet2 = findViewById(R.id.btnEditPet2)
         speciesButtons = listOf(
             findViewById<Button>(R.id.btnSpeciesCat) to CatPrefs.SPECIES_CAT,
             findViewById<Button>(R.id.btnSpeciesDog) to CatPrefs.SPECIES_DOG,
@@ -241,7 +246,7 @@ class MainActivity : Activity() {
 
         eyeButtons.forEach { (btn, color) ->
             btn.setOnClickListener {
-                CatPrefs.setEyeColor(this, color)
+                if (editingPet == 2) CatPrefs.setEyeColor2(this, color) else CatPrefs.setEyeColor(this, color)
                 catPreview.refreshSettings()
                 highlightSelections()
             }
@@ -249,7 +254,7 @@ class MainActivity : Activity() {
 
         catColorButtons.forEach { (btn, color) ->
             btn.setOnClickListener {
-                CatPrefs.setCatColor(this, color)
+                if (editingPet == 2) CatPrefs.setCatColor2(this, color) else CatPrefs.setCatColor(this, color)
                 catPreview.refreshSettings()
                 highlightSelections()
             }
@@ -326,16 +331,37 @@ class MainActivity : Activity() {
             highlightSelections()
         }
 
+        btnCountOne.setOnClickListener {
+            CatPrefs.setPetCount(this, 1)
+            highlightSelections()
+        }
+        btnCountTwo.setOnClickListener {
+            CatPrefs.setPetCount(this, 2)
+            highlightSelections()
+        }
+        btnEditPet1.setOnClickListener {
+            editingPet = 1
+            catPreview.editingPetIndex = 1
+            catPreview.refreshSettings()
+            highlightSelections()
+        }
+        btnEditPet2.setOnClickListener {
+            editingPet = 2
+            catPreview.editingPetIndex = 2
+            catPreview.refreshSettings()
+            highlightSelections()
+        }
+
         speciesButtons.forEach { (btn, sp) ->
             btn.setOnClickListener {
-                CatPrefs.setSpecies(this, sp)
+                if (editingPet == 2) CatPrefs.setSpecies2(this, sp) else CatPrefs.setSpecies(this, sp)
                 catPreview.refreshSettings()
                 highlightSelections()
             }
         }
         accButtons.forEach { (btn, acc) ->
             btn.setOnClickListener {
-                CatPrefs.setAccessory(this, acc)
+                if (editingPet == 2) CatPrefs.setAccessory2(this, acc) else CatPrefs.setAccessory(this, acc)
                 catPreview.refreshSettings()
                 highlightSelections()
             }
@@ -457,11 +483,13 @@ class MainActivity : Activity() {
     }
 
     private fun highlightSelections() {
-        val currentEye = CatPrefs.getEyeColor(this)
+        btnEditPet1.setBackgroundResource(if (editingPet == 1) R.drawable.bg_chip_active else R.drawable.bg_chip)
+        btnEditPet2.setBackgroundResource(if (editingPet == 2) R.drawable.bg_chip_active else R.drawable.bg_chip)
+        val currentEye = if (editingPet == 2) CatPrefs.getEyeColor2(this) else CatPrefs.getEyeColor(this)
         eyeButtons.forEach { (btn, color) ->
             btn.setBackgroundResource(if (color == currentEye) R.drawable.bg_chip_active else R.drawable.bg_chip)
         }
-        val currentCat = CatPrefs.getCatColor(this)
+        val currentCat = if (editingPet == 2) CatPrefs.getCatColor2(this) else CatPrefs.getCatColor(this)
         catColorButtons.forEach { (btn, color) ->
             btn.setBackgroundResource(if (color == currentCat) R.drawable.bg_chip_active else R.drawable.bg_chip)
         }
@@ -472,20 +500,11 @@ class MainActivity : Activity() {
         val currentCount = CatPrefs.getPetCount(this)
         btnCountOne.setBackgroundResource(if (currentCount == 1) R.drawable.bg_chip_active else R.drawable.bg_chip)
         btnCountTwo.setBackgroundResource(if (currentCount == 2) R.drawable.bg_chip_active else R.drawable.bg_chip)
-        val currentSpecies = CatPrefs.getSpecies(this)
-        btnCountOne.setOnClickListener {
-            CatPrefs.setPetCount(this, 1)
-            highlightSelections()
-        }
-        btnCountTwo.setOnClickListener {
-            CatPrefs.setPetCount(this, 2)
-            highlightSelections()
-        }
-
+        val currentSpecies = if (editingPet == 2) CatPrefs.getSpecies2(this) else CatPrefs.getSpecies(this)
         speciesButtons.forEach { (btn, sp) ->
             btn.setBackgroundResource(if (sp == currentSpecies) R.drawable.bg_chip_active else R.drawable.bg_chip)
         }
-        val currentAcc = CatPrefs.getAccessory(this)
+        val currentAcc = if (editingPet == 2) CatPrefs.getAccessory2(this) else CatPrefs.getAccessory(this)
         accButtons.forEach { (btn, acc) ->
             btn.setBackgroundResource(if (acc == currentAcc) R.drawable.bg_chip_active else R.drawable.bg_chip)
         }

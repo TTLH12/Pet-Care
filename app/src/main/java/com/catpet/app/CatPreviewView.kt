@@ -45,12 +45,21 @@ class CatPreviewView @JvmOverloads constructor(
         refreshSettings()
     }
 
+    var editingPetIndex: Int = 1
+
     fun refreshSettings() {
         val density = resources.displayMetrics.density
-        renderer.eyeColor = CatPrefs.getEyeColor(context)
-        renderer.bodyColor = CatPrefs.getCatColor(context)
-        renderer.accessory = CatPrefs.getAccessory(context)
-        renderer.species = CatPrefs.getSpecies(context)
+        if (editingPetIndex == 2) {
+            renderer.eyeColor = CatPrefs.getEyeColor2(context)
+            renderer.bodyColor = CatPrefs.getCatColor2(context)
+            renderer.accessory = CatPrefs.getAccessory2(context)
+            renderer.species = CatPrefs.getSpecies2(context)
+        } else {
+            renderer.eyeColor = CatPrefs.getEyeColor(context)
+            renderer.bodyColor = CatPrefs.getCatColor(context)
+            renderer.accessory = CatPrefs.getAccessory(context)
+            renderer.species = CatPrefs.getSpecies(context)
+        }
         engine.emotesEnabled = CatPrefs.isEmotesEnabled(context)
         engine.speedMultiplier = CatPrefs.getSpeed(context)
         engine.configureBounds(width.coerceAtLeast(300).toFloat(), height.coerceAtLeast(220).toFloat(), density, CatPrefs.getScale(context) * 1.15f)
