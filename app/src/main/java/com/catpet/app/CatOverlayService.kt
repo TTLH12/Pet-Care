@@ -341,21 +341,27 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             lastMusicCheckMs = nowUp
         }
 
-        // Dong bo pin & sac
+        // Dong bo pin & sac cho ca Be 1 va Be 2
         if (CatPrefs.isBatterySyncEnabled(this)) {
             engine.isCharging = isCharging
             engine.isLowBattery = !isCharging && batteryPct <= 20
+            engine2.isCharging = engine.isCharging
+            engine2.isLowBattery = engine.isLowBattery
             if (isCharging && nowUp - lastCareTickMs > 25_000L) {
                 engine.showEmote("⚡", 1.8f)
+                if (petCount >= 2) engine2.showEmote("⚡", 1.8f)
             } else if (!isCharging && batteryPct <= 20 && nowUp - lastCareTickMs > 25_000L) {
                 engine.showEmote("z", 2.0f)
+                if (petCount >= 2) engine2.showEmote("z", 2.0f)
             }
         } else {
             engine.isCharging = false
             engine.isLowBattery = false
+            engine2.isCharging = false
+            engine2.isLowBattery = false
         }
 
-        // Phan ung NGAY KHI co thong bao moi gui den (uu tien: bong bong chat Messenger/Zalo -> banner thong bao that -> mep tren)
+        // Phan ung NGAY KHI co thong bao moi gui den (ca Be 1 va Be 2 cung chay toi!)
         val notifArrived = PlatformStore.lastNotifArrivedMs
         if (CatPrefs.isNotifReactEnabled(this) && notifArrived > lastSeenNotifMs) {
             lastSeenNotifMs = notifArrived
@@ -364,29 +370,43 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                 ?: PlatformStore.ledges.firstOrNull { it.isNotification }
                 ?: PlatformLedge(engine.worldW * 0.14f, engine.worldW * 0.86f, engine.worldH * 0.14f, isNotification = true)
             engine.reactToNotification(target)
+            if (petCount >= 2) {
+                val target2 = PlatformLedge(
+                    (target.left + 44f).coerceAtMost(engine2.worldW - 60f),
+                    (target.right + 44f).coerceAtMost(engine2.worldW - 10f),
+                    target.top,
+                    isNotification = true
+                )
+                engine2.reactToNotification(target2)
+            }
         } else if (notifArrived > lastSeenNotifMs) {
             lastSeenNotifMs = notifArrived
         }
 
-        // Phan ung theo ngu canh app dang mo & tu khoa vui cuc bo (huong 1, sieu nhe & bao mat)
+        // Phan ung theo ngu canh app dang mo & tu khoa vui cuc bo cho ca 2 be!
         if (CatPrefs.isScreenAwareEnabled(this)) {
             val ctxMs = PlatformStore.contextEventMs
             if (ctxMs > lastSeenContextMs) {
                 lastSeenContextMs = ctxMs
                 engine.reactToAppContext(PlatformStore.currentAppContext)
+                if (petCount >= 2) engine2.reactToAppContext(PlatformStore.currentAppContext)
             }
             val emMs = PlatformStore.contextEmoteMs
             if (emMs > lastSeenContextEmoteMs) {
                 lastSeenContextEmoteMs = emMs
                 val em = PlatformStore.contextEmote
-                if (em.isNotEmpty()) engine.showEmote(em, 2.8f)
+                if (em.isNotEmpty()) {
+                    engine.showEmote(em, 2.8f)
+                    if (petCount >= 2) engine2.showEmote(em, 2.8f)
+                }
             }
         }
 
-        // Nhac uong nuoc / nghi mat moi 45 phut (neu bat)
+        // Nhac uong nuoc / nghi mat moi 45 phut (ca 2 be)
         if (CatPrefs.isReminderEnabled(this) && nowUp - lastReminderMs > 45 * 60_000L) {
             lastReminderMs = nowUp
             engine.showEmote("💧", 4.0f)
+            if (petCount >= 2) engine2.showEmote("💧", 4.0f)
         }
 
         // Cap nhat chi so cham soc thu cung moi 30s
@@ -395,6 +415,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             CatPrefs.decayStatsIfNeeded(this)
             if (CatPrefs.isCareEnabled(this) && CatPrefs.getHunger(this) < 35) {
                 engine.showEmote("🐟", 2.6f)
+                if (petCount >= 2) engine2.showEmote("🐟", 2.6f)
             }
         }
 
@@ -478,6 +499,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         if (mag > 19.5f && now - lastShakeMs > 1200L) {
             lastShakeMs = now
             engine.triggerShake()
+            if (petCount >= 2) engine2.triggerShake()
         }
     }
 

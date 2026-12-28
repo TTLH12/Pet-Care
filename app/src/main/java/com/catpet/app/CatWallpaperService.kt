@@ -31,6 +31,9 @@ class CatWallpaperService : WallpaperService() {
         private val handler = Handler(Looper.getMainLooper())
         private val catEngine = CatEngine()
         private val renderer = CatCanvasRenderer()
+        private val catEngine2 = CatEngine()
+        private val renderer2 = CatCanvasRenderer()
+        private var wallPetCount = 1
         private val prefs = CatPrefs.prefs(this@CatWallpaperService)
 
         private var visible = false
@@ -86,6 +89,7 @@ class CatWallpaperService : WallpaperService() {
 
         private fun applyPrefs() {
             theme = CatPrefs.getTheme(this@CatWallpaperService)
+            wallPetCount = CatPrefs.getPetCount(this@CatWallpaperService)
             renderer.eyeColor = CatPrefs.getEyeColor(this@CatWallpaperService)
             renderer.bodyColor = CatPrefs.getCatColor(this@CatWallpaperService)
             renderer.accessory = CatPrefs.getAccessory(this@CatWallpaperService)
@@ -93,10 +97,20 @@ class CatWallpaperService : WallpaperService() {
             catEngine.emotesEnabled = CatPrefs.isEmotesEnabled(this@CatWallpaperService)
             catEngine.speedMultiplier = CatPrefs.getSpeed(this@CatWallpaperService)
             catEngine.yarnEnabled = CatPrefs.showYarn(this@CatWallpaperService)
+
+            renderer2.eyeColor = CatPrefs.getEyeColor2(this@CatWallpaperService)
+            renderer2.bodyColor = CatPrefs.getCatColor2(this@CatWallpaperService)
+            renderer2.accessory = CatPrefs.getAccessory2(this@CatWallpaperService)
+            renderer2.species = CatPrefs.getSpecies2(this@CatWallpaperService)
+            catEngine2.emotesEnabled = catEngine.emotesEnabled
+            catEngine2.speedMultiplier = catEngine.speedMultiplier * 0.94f
+            catEngine2.yarnEnabled = false
+
             loadCustomBgIfNeeded()
             val density = resources.displayMetrics.density
             if (catEngine.worldW > 100f) {
                 catEngine.configureBounds(catEngine.worldW, catEngine.worldH, density, CatPrefs.getScale(this@CatWallpaperService))
+                catEngine2.configureBounds(catEngine.worldW, catEngine.worldH, density, CatPrefs.getScale(this@CatWallpaperService) * 0.94f)
                 if (catEngine.yarnEnabled && !catEngine.yarn.active) catEngine.resetYarn()
                 updateBackgroundShader(catEngine.worldH)
             }
@@ -139,6 +153,10 @@ class CatWallpaperService : WallpaperService() {
             catEngine.yarnEnabled = CatPrefs.showYarn(this@CatWallpaperService)
             catEngine.configureBounds(width.toFloat(), height.toFloat(), density, CatPrefs.getScale(this@CatWallpaperService))
             catEngine.y = height * 0.78f
+            catEngine2.allowRoamingY = true
+            catEngine2.configureBounds(width.toFloat(), height.toFloat(), density, CatPrefs.getScale(this@CatWallpaperService) * 0.94f)
+            catEngine2.x = width * 0.68f
+            catEngine2.y = height * 0.74f
             if (catEngine.yarnEnabled) catEngine.resetYarn()
             updateBackgroundShader(height.toFloat())
         }
@@ -224,6 +242,10 @@ class CatWallpaperService : WallpaperService() {
                 catEngine.platforms = emptyList()
             }
             catEngine.step(dt)
+            if (wallPetCount >= 2) {
+                catEngine2.platforms = catEngine.platforms
+                catEngine2.step(dt)
+            }
 
             val holder = surfaceHolder ?: return
             var canvas: Canvas? = null
@@ -236,7 +258,17 @@ class CatWallpaperService : WallpaperService() {
                     if (catEngine.yarnEnabled && catEngine.yarn.active) {
                         drawYarnBall(canvas, catEngine.yarn)
                     }
-                    renderer.drawCat(canvas, catEngine, showGroundShadow = true)
+                    if (wallPetCount >= 2) {
+                        if (catEngine.y <= catEngine2.y) {
+                            renderer.drawCat(canvas, catEngine, showGroundShadow = true)
+                            renderer2.drawCat(canvas, catEngine2, showGroundShadow = true)
+                        } else {
+                            renderer2.drawCat(canvas, catEngine2, showGroundShadow = true)
+                            renderer.drawCat(canvas, catEngine, showGroundShadow = true)
+                        }
+                    } else {
+                        renderer.drawCat(canvas, catEngine, showGroundShadow = true)
+                    }
                 }
             } finally {
                 if (canvas != null) {
