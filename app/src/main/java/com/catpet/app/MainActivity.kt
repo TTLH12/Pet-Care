@@ -55,6 +55,7 @@ class MainActivity : Activity() {
     private lateinit var swReminder: Switch
     private lateinit var swEmotes: Switch
     private lateinit var swScreenAware: Switch
+    private lateinit var swCalmTyping: Switch
     private lateinit var swAutoUpdate: Switch
     private lateinit var btnCheckUpdate: Button
 
@@ -131,6 +132,7 @@ class MainActivity : Activity() {
         swReminder = findViewById(R.id.swReminder)
         swEmotes = findViewById(R.id.swEmotes)
         swScreenAware = findViewById(R.id.swScreenAware)
+        swCalmTyping = findViewById(R.id.swCalmTyping)
         swAutoUpdate = findViewById(R.id.swAutoUpdate)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
 
@@ -344,6 +346,10 @@ class MainActivity : Activity() {
         swScreenAware.isChecked = CatPrefs.isScreenAwareEnabled(this)
         swScreenAware.setOnCheckedChangeListener { _, isChecked ->
             CatPrefs.setScreenAwareEnabled(this, isChecked)
+        }
+        swCalmTyping.isChecked = CatPrefs.isCalmWhenTypingEnabled(this)
+        swCalmTyping.setOnCheckedChangeListener { _, isChecked ->
+            CatPrefs.setCalmWhenTypingEnabled(this, isChecked)
         }
         swAutoUpdate.isChecked = CatPrefs.isAutoUpdateEnabled(this)
         swAutoUpdate.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setAutoUpdateEnabled(this, isChecked) }

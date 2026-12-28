@@ -880,6 +880,15 @@
                 android:textSize="12.5sp" />
 
             <Switch
+                android:id="@+id/swCalmTyping"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Ngồi / ngủ yên 1 chỗ khi mở bàn phím nhắn tin"
+                android:textColor="#ECEFF6"
+                android:textSize="12.5sp" />
+
+            <Switch
                 android:id="@+id/swAutoUpdate"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

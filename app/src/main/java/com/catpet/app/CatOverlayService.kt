@@ -385,6 +385,13 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         } else {
             defaultBottom
         }
+        // Khi dang mo ban phim hoac o app nhan tin/doc ghi chu -> ngoi hoac ngu yen 1 cho de khong lam phien!
+        val calmContext = imeOpen || (CatPrefs.isScreenAwareEnabled(this) &&
+            (PlatformStore.currentAppContext == AppContextMode.READING_NOTES))
+        engine.calmStayPut = CatPrefs.isCalmWhenTypingEnabled(this) && calmContext
+        if (engine.calmStayPut && engine.state in listOf(CatState.WALK, CatState.TROT, CatState.ZOOMIES)) {
+            engine.y = engine.y.coerceAtMost(engine.worldH - engine.marginBottom)
+        }
         engine.step(dt)
 
         val v = overlayView

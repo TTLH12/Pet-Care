@@ -106,6 +106,7 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
     // Tinh nang moi: lac lu theo nhac, pin/sac, thong bao moi, bong bong bieu cam
     var isMusicPlaying: Boolean = false
     private var prevMusicPlaying: Boolean = false
+    var calmStayPut: Boolean = false
     var isCharging: Boolean = false
     var isLowBattery: Boolean = false
     var emotesEnabled: Boolean = true
@@ -428,6 +429,10 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
             if (emoteTimer <= 0f) emoteText = ""
         }
 
+        if (calmStayPut && state in listOf(CatState.WALK, CatState.TROT, CatState.ZOOMIES)) {
+            setState(CatState.SIT, 6.0f)
+        }
+
         // Tu dong vao/thoat lac lu NGAY KHI nhac bat hoac tat (khong can cham vao meo!)
         if (isMusicPlaying && !prevMusicPlaying && state != CatState.HELD && state != CatState.FALL) {
             setState(CatState.DANCE_MUSIC, 3.0f)
@@ -717,6 +722,16 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
     }
 
     private fun pickNextCalmState() {
+        if (calmStayPut) {
+            // Khi dang nhan tin / mo ban phim -> ngoi hoac cuon tron ngu yen tai 1 cho!
+            if (rng.nextFloat() < 0.52f) {
+                setState(CatState.NAP, 8.0f + rng.nextFloat() * 8.0f)
+            } else {
+                targetYaw = (rng.nextFloat() * 0.5f - 0.25f)
+                setState(CatState.SIT, 6.0f + rng.nextFloat() * 5.0f)
+            }
+            return
+        }
         val r = rng.nextFloat()
         when {
             r < 0.38f -> {
@@ -737,6 +752,11 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
     }
 
     private fun pickNextActivity() {
+        if (calmStayPut) {
+            // Khi dang nhan tin / lam viec -> khong tu chay lang thang hay zoomies nua!
+            pickNextCalmState()
+            return
+        }
         val r = rng.nextFloat()
         when {
             yarnEnabled && yarn.active && r < 0.24f -> {
