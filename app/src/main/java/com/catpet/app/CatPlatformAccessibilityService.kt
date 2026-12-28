@@ -109,6 +109,22 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
                 }, 320L)
             }
         } else if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val evPkg = event.packageName?.toString().orEmpty()
+            if (CatPrefs.isScreenAwareEnabled(this) &&
+                evPkg.isNotEmpty() &&
+                evPkg != packageName &&
+                !evPkg.contains("systemui", true) &&
+                !evPkg.contains("cocktailbar", true) &&
+                !evPkg.contains("honeyboard", true) &&
+                !evPkg.contains("inputmethod", true)
+            ) {
+                if (evPkg != lastAppPkg) {
+                    lastAppPkg = evPkg
+                    val mode = classifyApp(evPkg)
+                    PlatformStore.currentAppContext = mode
+                    PlatformStore.contextEventMs = System.currentTimeMillis()
+                }
+            }
             scheduleScan(260L)
             updateLockOverlayVisibility()
         } else if (event.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
@@ -350,7 +366,14 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         PlatformStore.latestChatBubble = bubbleFound
 
         var bestBanner: PlatformLedge? = null
-        var activePkg = ""
+        var activePkg = try {
+            rootInActiveWindow?.packageName?.toString().orEmpty()
+        } catch (_: Exception) {
+            ""
+        }
+        if (activePkg == packageName || activePkg.contains("systemui", true) || activePkg.contains("cocktailbar", true)) {
+            activePkg = ""
+        }
         var keywordHit = ""
         val screenAwareOn = CatPrefs.isScreenAwareEnabled(this)
         val canKeyword = screenAwareOn && (System.currentTimeMillis() - lastKeywordEmoteMs > 25_000L)
@@ -358,11 +381,12 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
             val pkg = root.packageName?.toString().orEmpty()
             if (pkg == packageName) continue
             val isSystemUi = pkg.contains("systemui", ignoreCase = true)
-            if (!isSystemUi && activePkg.isEmpty() && pkg.isNotEmpty()) {
+            val isSidePanel = pkg.contains("cocktailbar", ignoreCase = true)
+            if (!isSystemUi && !isSidePanel && activePkg.isEmpty() && pkg.isNotEmpty()) {
                 activePkg = pkg
             }
             collectLedges(root, rect, sw, minW, minTop, maxTop, minH, maxH, isSystemUi, depth = 0, out = found)
-            if (canKeyword && keywordHit.isEmpty() && !isSystemUi) {
+            if (canKeyword && keywordHit.isEmpty() && !isSystemUi && !isSidePanel) {
                 keywordHit = detectFunKeyword(root, depth = 0)
             }
         }

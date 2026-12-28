@@ -257,9 +257,12 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         if (state == CatState.HELD || state == CatState.FALL || state == CatState.DANCE_MUSIC) return
         when (mode) {
             AppContextMode.CAMERA_GALLERY -> {
-                showEmote("?", 2.2f)
+                showEmote("?", 3.2f)
                 targetYaw = 0f
-                setState(CatState.PLAY_SWAT, 1.8f)
+                jumpVel = 210f * unitScale
+                altitude = max(altitude, 2f)
+                spawnSpark()
+                setState(CatState.PLAY_SWAT, 2.8f)
             }
             AppContextMode.MESSAGING -> {
                 targetX = (worldW * 0.72f).coerceIn(marginX, max(marginX, worldW - marginX))
