@@ -54,6 +54,7 @@ class MainActivity : Activity() {
     private lateinit var swBatterySync: Switch
     private lateinit var swReminder: Switch
     private lateinit var swEmotes: Switch
+    private lateinit var swScreenAware: Switch
     private lateinit var swAutoUpdate: Switch
     private lateinit var btnCheckUpdate: Button
 
@@ -129,6 +130,7 @@ class MainActivity : Activity() {
         swBatterySync = findViewById(R.id.swBatterySync)
         swReminder = findViewById(R.id.swReminder)
         swEmotes = findViewById(R.id.swEmotes)
+        swScreenAware = findViewById(R.id.swScreenAware)
         swAutoUpdate = findViewById(R.id.swAutoUpdate)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
 
@@ -338,6 +340,10 @@ class MainActivity : Activity() {
         swEmotes.setOnCheckedChangeListener { _, isChecked ->
             CatPrefs.setEmotesEnabled(this, isChecked)
             catPreview.refreshSettings()
+        }
+        swScreenAware.isChecked = CatPrefs.isScreenAwareEnabled(this)
+        swScreenAware.setOnCheckedChangeListener { _, isChecked ->
+            CatPrefs.setScreenAwareEnabled(this, isChecked)
         }
         swAutoUpdate.isChecked = CatPrefs.isAutoUpdateEnabled(this)
         swAutoUpdate.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setAutoUpdateEnabled(this, isChecked) }

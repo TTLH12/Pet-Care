@@ -56,6 +56,8 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
     private var batteryPct = 100
     private var lastReminderMs = SystemClock.uptimeMillis()
     private var lastSeenNotifMs = 0L
+    private var lastSeenContextMs = 0L
+    private var lastSeenContextEmoteMs = 0L
     private var lastMusicCheckMs = 0L
     private var lastCareTickMs = 0L
 
@@ -341,6 +343,21 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             engine.reactToNotification(target)
         } else if (notifArrived > lastSeenNotifMs) {
             lastSeenNotifMs = notifArrived
+        }
+
+        // Phan ung theo ngu canh app dang mo & tu khoa vui cuc bo (huong 1, sieu nhe & bao mat)
+        if (CatPrefs.isScreenAwareEnabled(this)) {
+            val ctxMs = PlatformStore.contextEventMs
+            if (ctxMs > lastSeenContextMs) {
+                lastSeenContextMs = ctxMs
+                engine.reactToAppContext(PlatformStore.currentAppContext)
+            }
+            val emMs = PlatformStore.contextEmoteMs
+            if (emMs > lastSeenContextEmoteMs) {
+                lastSeenContextEmoteMs = emMs
+                val em = PlatformStore.contextEmote
+                if (em.isNotEmpty()) engine.showEmote(em, 2.8f)
+            }
         }
 
         // Nhac uong nuoc / nghi mat moi 45 phut (neu bat)

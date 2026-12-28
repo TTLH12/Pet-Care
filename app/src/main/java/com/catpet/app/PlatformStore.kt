@@ -2,6 +2,16 @@ package com.catpet.app
 
 import kotlin.math.abs
 
+enum class AppContextMode {
+    DEFAULT,
+    CAMERA_GALLERY,
+    MESSAGING,
+    READING_NOTES,
+    CLOCK_CALENDAR,
+    GAME,
+    MEDIA_VIDEO
+}
+
 /**
  * Mot mat phang ngang (thanh thong bao, the card, nut bam, thanh tim kiem...) de chu meo leo len va di bo.
  */
@@ -54,6 +64,18 @@ object PlatformStore {
 
     @Volatile
     var overlayServiceActive: Boolean = false
+
+    @Volatile
+    var currentAppContext: AppContextMode = AppContextMode.DEFAULT
+
+    @Volatile
+    var contextEventMs: Long = 0L
+
+    @Volatile
+    var contextEmote: String = ""
+
+    @Volatile
+    var contextEmoteMs: Long = 0L
 
     fun update(newLedges: List<PlatformLedge>) {
         // Loc trung lap gan nhau theo truc Y de tranh chong cheo qua day

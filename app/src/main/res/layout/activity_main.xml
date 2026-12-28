@@ -871,6 +871,15 @@
                 android:textSize="12.5sp" />
 
             <Switch
+                android:id="@+id/swScreenAware"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Nhận biết app đang mở &amp; từ khóa vui (cá, mèo, ngủ, học)"
+                android:textColor="#ECEFF6"
+                android:textSize="12.5sp" />
+
+            <Switch
                 android:id="@+id/swAutoUpdate"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

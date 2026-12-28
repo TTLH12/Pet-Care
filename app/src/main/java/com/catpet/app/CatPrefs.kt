@@ -36,6 +36,7 @@ object CatPrefs {
     const val KEY_MUSIC_DANCE = "music_dance"
     const val KEY_NOTIF_REACT = "notif_react"
     const val KEY_EMOTES = "show_emotes"
+    const val KEY_SCREEN_AWARE = "screen_aware"
     const val KEY_AUTO_UPDATE = "auto_update"
     const val KEY_ACCESSORY = "cat_accessory"
     const val KEY_SPECIES = "pet_species"
@@ -178,6 +179,9 @@ object CatPrefs {
 
     fun isEmotesEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_EMOTES, true)
     fun setEmotesEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_EMOTES, v).apply() }
+
+    fun isScreenAwareEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_SCREEN_AWARE, true)
+    fun setScreenAwareEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_SCREEN_AWARE, v).apply() }
 
     fun isAutoUpdateEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO_UPDATE, false)
     fun setAutoUpdateEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_AUTO_UPDATE, v).apply() }

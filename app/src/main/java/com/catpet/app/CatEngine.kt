@@ -253,6 +253,42 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         setState(CatState.TROT, 4.5f)
     }
 
+    fun reactToAppContext(mode: AppContextMode) {
+        if (state == CatState.HELD || state == CatState.FALL || state == CatState.DANCE_MUSIC) return
+        when (mode) {
+            AppContextMode.CAMERA_GALLERY -> {
+                showEmote("?", 2.2f)
+                targetYaw = 0f
+                setState(CatState.PLAY_SWAT, 1.8f)
+            }
+            AppContextMode.MESSAGING -> {
+                targetX = (worldW * 0.72f).coerceIn(marginX, max(marginX, worldW - marginX))
+                targetY = (worldH - marginBottom - 8f).coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+                setState(CatState.WALK, 3.2f)
+            }
+            AppContextMode.READING_NOTES -> {
+                targetX = (worldW * 0.82f).coerceIn(marginX, max(marginX, worldW - marginX))
+                targetY = (worldH - marginBottom - 16f).coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+                showEmote("z", 2.0f)
+                setState(CatState.NAP, 6.5f)
+            }
+            AppContextMode.CLOCK_CALENDAR -> {
+                showEmote("⏰", 2.4f)
+                setState(CatState.TAP_APP, 2.2f)
+            }
+            AppContextMode.GAME -> {
+                targetX = (worldW * 0.14f).coerceIn(marginX, max(marginX, worldW - marginX))
+                targetY = (worldH * 0.24f).coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+                setState(CatState.WALK, 3.0f)
+            }
+            AppContextMode.MEDIA_VIDEO -> {
+                lookY = -0.35f
+                setState(CatState.SIT, 3.5f)
+            }
+            AppContextMode.DEFAULT -> {}
+        }
+    }
+
     fun petCat() {
         if (state == CatState.HELD || state == CatState.FALL) return
         setState(CatState.PURR, 2.2f)

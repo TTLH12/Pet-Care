@@ -46,6 +46,8 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
     private var lastScanDoneMs = 0L
     private var lastLockDrawNs = 0L
     private var cachedLockFallback: List<PlatformLedge> = emptyList()
+    private var lastKeywordEmoteMs = 0L
+    private var lastAppPkg = ""
 
     private val scanRunnable = Runnable {
         scanPending = false
@@ -348,11 +350,36 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         PlatformStore.latestChatBubble = bubbleFound
 
         var bestBanner: PlatformLedge? = null
+        var activePkg = ""
+        var keywordHit = ""
+        val screenAwareOn = CatPrefs.isScreenAwareEnabled(this)
+        val canKeyword = screenAwareOn && (System.currentTimeMillis() - lastKeywordEmoteMs > 25_000L)
         for (root in roots) {
             val pkg = root.packageName?.toString().orEmpty()
             if (pkg == packageName) continue
             val isSystemUi = pkg.contains("systemui", ignoreCase = true)
+            if (!isSystemUi && activePkg.isEmpty() && pkg.isNotEmpty()) {
+                activePkg = pkg
+            }
             collectLedges(root, rect, sw, minW, minTop, maxTop, minH, maxH, isSystemUi, depth = 0, out = found)
+            if (canKeyword && keywordHit.isEmpty() && !isSystemUi) {
+                keywordHit = detectFunKeyword(root, depth = 0)
+            }
+        }
+        if (screenAwareOn && activePkg.isNotEmpty() && activePkg != lastAppPkg) {
+            lastAppPkg = activePkg
+            val mode = classifyApp(activePkg)
+            if (mode != PlatformStore.currentAppContext) {
+                PlatformStore.currentAppContext = mode
+                PlatformStore.contextEventMs = System.currentTimeMillis()
+            }
+        } else if (!screenAwareOn) {
+            PlatformStore.currentAppContext = AppContextMode.DEFAULT
+        }
+        if (keywordHit.isNotEmpty()) {
+            lastKeywordEmoteMs = System.currentTimeMillis()
+            PlatformStore.contextEmote = keywordHit
+            PlatformStore.contextEmoteMs = lastKeywordEmoteMs
         }
         // Uu tien banner thong bao noi o nua tren man hinh (left..right rong, top thap)
         bestBanner = found
@@ -418,6 +445,45 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
                 collectLedges(child, rect, sw, minW, minTop, maxTop, minH, maxH, isSystemUi, depth + 1, out)
             }
         }
+    }
+
+    private fun classifyApp(pkg: String): AppContextMode {
+        val p = pkg.lowercase()
+        return when {
+            p.contains("camera") || p.contains("gallery") || p.contains("photos") || p.contains("media3d") -> AppContextMode.CAMERA_GALLERY
+            p.contains("orca") || p.contains("messenger") || p.contains("zalo") || p.contains("telegram") || p.contains("whatsapp") || p.contains("mms") || p.contains("messaging") -> AppContextMode.MESSAGING
+            p.contains("notes") || p.contains("memo") || p.contains("docs") || p.contains("kindle") || p.contains("reader") || p.contains("pdf") || p.contains("notion") -> AppContextMode.READING_NOTES
+            p.contains("clock") || p.contains("alarm") || p.contains("calendar") || p.contains("reminder") || p.contains("tasks") -> AppContextMode.CLOCK_CALENDAR
+            p.contains("youtube") || p.contains("tiktok") || p.contains("netflix") || p.contains("spotify") || p.contains("mochy") || p.contains("nct") || p.contains("zingmp3") -> AppContextMode.MEDIA_VIDEO
+            p.contains("game") || p.contains("roblox") || p.contains("minecraft") || p.contains("freefire") || p.contains("pubg") || p.contains("garena") || p.contains("unity") -> AppContextMode.GAME
+            else -> AppContextMode.DEFAULT
+        }
+    }
+
+    private fun detectFunKeyword(node: AccessibilityNodeInfo?, depth: Int): String {
+        if (node == null || depth > 4) return ""
+        val txt = node.text?.toString()?.lowercase().orEmpty()
+        if (txt.length in 2..60) {
+            when {
+                txt.contains("cá") || txt.contains("ăn") || txt.contains("cơm") || txt.contains("sữa") || txt.contains("snack") || txt.contains("thịt") -> return "🐟"
+                txt.contains("mèo") || txt.contains("thú cưng") || txt.contains("cute") || txt.contains("đáng yêu") || txt.contains("pet") -> return "❤"
+                txt.contains("ngủ") || txt.contains("khuya") || txt.contains("buồn ngủ") -> return "z"
+                txt.contains("bài tập") || txt.contains("thi ") || txt.contains("học ") -> return "📚"
+            }
+        }
+        val limit = node.childCount.coerceAtMost(8)
+        for (i in 0 until limit) {
+            val child = try {
+                node.getChild(i)
+            } catch (_: Exception) {
+                null
+            }
+            if (child != null) {
+                val hit = detectFunKeyword(child, depth + 1)
+                if (hit.isNotEmpty()) return hit
+            }
+        }
+        return ""
     }
 
     companion object {
