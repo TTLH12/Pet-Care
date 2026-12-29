@@ -70,6 +70,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
     private var lastAiCommentMs = 0L
     private var nextMischiefMs = 0L
     private var nextRobloxReadMs = 0L
+    private var nextAutoExploreMs = 0L
 
     private var overlayView: OverlayCatView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -207,6 +208,12 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         }
         engine2.onPushGestureTrigger = { sx, sy, ex, ey, durMs ->
             PlatformStore.onDispatchMischiefGesture?.invoke(sx, sy, ex, ey, durMs)
+        }
+        engine.onTapTargetTrigger = { tx, ty ->
+            PlatformStore.onDispatchRealTap?.invoke(tx, ty)
+        }
+        engine2.onTapTargetTrigger = { tx, ty ->
+            PlatformStore.onDispatchRealTap?.invoke(tx, ty)
         }
         PlatformStore.sharedEngine = engine
         PlatformStore.sharedRenderer = renderer
@@ -518,13 +525,14 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             }
         }
 
-        // Huong A: Thu cung tu chay toi day / vuot man hinh that bang Accessibility dispatchGesture (co tu dong tranh app ngan hang, game & ban phim!)
+        // Huong A: Thu cung tu chay toi day / vuot man hinh that bang Accessibility dispatchGesture
+        // CHI duoc phep tu y tuong tac trong 4 app duoc phep: Messenger, Zalo, Facebook va chinh Pets-Care!
+        val inAllowedApp = PlatformStore.isAllowedExplorePackage(PlatformStore.activeAppPackage)
         if (CatPrefs.isRealMischiefEnabled(this) &&
             PlatformStore.serviceConnected &&
             PlatformStore.activeAppSafeForAi &&
             !imeOpen &&
-            PlatformStore.currentAppContext != AppContextMode.GAME &&
-            PlatformStore.activeAppPackage != packageName
+            inAllowedApp
         ) {
             if (nextMischiefMs == 0L) {
                 nextMischiefMs = nowUp + peekRng.nextLong(6_000L, 12_000L)
@@ -537,21 +545,11 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                     val target = if (targets.isNotEmpty()) {
                         targets[peekRng.nextInt(targets.size)]
                     } else {
-                        // Fallback vuot ngang/doc ro net o giua man hinh (Home / app)
-                        val horiz = PlatformStore.activeAppPackage.contains("launcher", true)
-                        if (horiz) {
-                            val cy = chosen.worldH * (0.45f + peekRng.nextFloat() * 0.14f)
-                            val dir = if (peekRng.nextBoolean()) -1f else 1f
-                            val dx = (chosen.worldW * 0.42f).coerceIn(300f, 520f)
-                            val sx = if (dir < 0f) chosen.worldW * 0.72f else chosen.worldW * 0.28f
-                            MischiefTarget(sx, cy, sx + dx * dir, cy, "scroll")
-                        } else {
-                            val cx = chosen.worldW * (0.36f + peekRng.nextFloat() * 0.28f)
-                            val cy = chosen.worldH * (0.44f + peekRng.nextFloat() * 0.14f)
-                            val dy = (chosen.worldH * 0.20f).coerceIn(280f, 440f)
-                            val dir = if (peekRng.nextBoolean()) -1f else 1f
-                            MischiefTarget(cx, cy, cx, cy + dy * dir, "scroll")
-                        }
+                        val cx = chosen.worldW * (0.38f + peekRng.nextFloat() * 0.24f)
+                        val cy = chosen.worldH * (0.48f + peekRng.nextFloat() * 0.10f)
+                        val dy = (chosen.worldH * 0.28f).coerceIn(360f, 560f)
+                        val dir = if (peekRng.nextBoolean()) -1f else 1f
+                        MischiefTarget(cx, cy, cx, (cy + dy * dir).coerceIn(chosen.worldH * 0.16f, chosen.worldH * 0.82f), "scroll")
                     }
                     android.util.Log.d("PetMischief", "Triggering mischief ${target.kind} pkg=${PlatformStore.activeAppPackage}")
                     chosen.startApproachMischief(target)
@@ -562,6 +560,22 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             }
         } else if (nextMischiefMs < nowUp + 5_000L) {
             nextMischiefMs = nowUp + 5_000L
+        }
+
+        // Tu dong vao kham pha (CHI duoc phep mo Messenger, Zalo, Facebook hoac Pets-Care khi nguoi dung bat!)
+        if (CatPrefs.isAutoExploreEnabled(this) &&
+            PlatformStore.serviceConnected &&
+            PlatformStore.activeAppSafeForAi &&
+            !imeOpen &&
+            PlatformStore.currentAppContext != AppContextMode.GAME
+        ) {
+            if (nextAutoExploreMs == 0L) {
+                nextAutoExploreMs = nowUp + peekRng.nextLong(45_000L, 95_000L)
+            }
+            if (nowUp >= nextAutoExploreMs && !PlatformStore.isDispatchingGesture) {
+                nextAutoExploreMs = nowUp + peekRng.nextLong(75_000L, 140_000L)
+                exploreAllowedApp()
+            }
         }
         if (petCount >= 2) {
             engine2.isMusicPlaying = engine.isMusicPlaying
@@ -661,7 +675,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         val az = event.values[2]
         val mag = sqrt(ax * ax + ay * ay + az * az)
         val now = SystemClock.uptimeMillis()
-        if (mag > 19.5f && now - lastShakeMs > 1200L) {
+        if (mag > 22.5f && now - lastShakeMs > 1800L) {
             lastShakeMs = now
             engine.triggerShake()
             if (petCount >= 2) engine2.triggerShake()
@@ -690,20 +704,20 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         val h = engine.worldH
         when (gesture) {
             AirGesture.SWIPE_UP -> {
-                engine.showEmote("⬆️", 1.4f)
-                engine.startApproachMischief(MischiefTarget(w * 0.52f, h * 0.68f, w * 0.52f, h * 0.24f, "scroll"))
+                engine.showEmote("⬆️", 1.2f)
+                engine.startApproachMischief(MischiefTarget(w * 0.52f, h * 0.74f, w * 0.52f, h * 0.20f, "scroll"))
             }
             AirGesture.SWIPE_DOWN -> {
-                engine.showEmote("⬇️", 1.4f)
-                engine.startApproachMischief(MischiefTarget(w * 0.52f, h * 0.26f, w * 0.52f, h * 0.70f, "scroll"))
+                engine.showEmote("⬇️", 1.2f)
+                engine.startApproachMischief(MischiefTarget(w * 0.52f, h * 0.22f, w * 0.52f, h * 0.76f, "scroll"))
             }
             AirGesture.SWIPE_LEFT -> {
-                engine.showEmote("⬅️", 1.4f)
-                engine.startApproachMischief(MischiefTarget(w * 0.80f, h * 0.50f, w * 0.20f, h * 0.50f, "scroll"))
+                engine.showEmote("⬅️", 1.2f)
+                engine.startApproachMischief(MischiefTarget(w * 0.84f, h * 0.50f, w * 0.16f, h * 0.50f, "scroll"))
             }
             AirGesture.SWIPE_RIGHT -> {
-                engine.showEmote("➡️", 1.4f)
-                engine.startApproachMischief(MischiefTarget(w * 0.20f, h * 0.50f, w * 0.80f, h * 0.50f, "scroll"))
+                engine.showEmote("➡️", 1.2f)
+                engine.startApproachMischief(MischiefTarget(w * 0.16f, h * 0.50f, w * 0.84f, h * 0.50f, "scroll"))
             }
             AirGesture.WAVE_HELLO -> {
                 if (engine.isHumanoid) {
@@ -718,13 +732,53 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                 }
             }
             AirGesture.HOLD_STOP -> {
-                engine.showEmote("✋", 2.0f)
-                engine.petCat()
-                if (petCount >= 2) {
-                    engine2.showEmote("✋", 2.0f)
-                    engine2.petCat()
+                // Neu tren man hinh co nut Bat/Tat (Switch/CheckBox/Toggle) -> be chay toi BAM BAT/TAT nut do!
+                val toggles = PlatformStore.toggleTargets
+                if (toggles.isNotEmpty() && PlatformStore.activeAppSafeForAi) {
+                    val nearest = toggles.minByOrNull { t ->
+                        val dx = t.x - engine.x
+                        val dy = t.y - engine.y
+                        dx * dx + dy * dy
+                    }!!
+                    if (engine.isHumanoid) {
+                        engine.saySpeech("Để mình bấm nút này nha! 🔘", 2.8f)
+                    }
+                    engine.startApproachTapToggle(nearest)
+                } else {
+                    engine.showEmote("✋", 2.0f)
+                    engine.petCat()
+                    if (petCount >= 2) {
+                        engine2.showEmote("✋", 2.0f)
+                        engine2.petCat()
+                    }
                 }
             }
+        }
+    }
+
+    private fun exploreAllowedApp() {
+        val candidates = PlatformStore.ALLOWED_EXPLORE_PACKAGES
+            .filter { it != PlatformStore.activeAppPackage }
+            .mapNotNull { pkg ->
+                try {
+                    packageManager.getLaunchIntentForPackage(pkg)?.let { pkg to it }
+                } catch (_: Exception) {
+                    null
+                }
+            }
+        if (candidates.isEmpty()) return
+        val (pkg, intent) = candidates[peekRng.nextInt(candidates.size)]
+        val label = when {
+            pkg.contains("orca") || pkg.contains("mlite") -> "Messenger"
+            pkg.contains("zalo") -> "Zalo"
+            pkg.contains("katana") || pkg.contains("lite") -> "Facebook"
+            else -> "Pets-Care"
+        }
+        engine.saySpeech("Qua $label khám phá chút nha! 🚀", 3.4f)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
         }
     }
 

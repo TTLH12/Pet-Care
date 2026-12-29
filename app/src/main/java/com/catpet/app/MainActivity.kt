@@ -71,6 +71,7 @@ class MainActivity : Activity() {
     private lateinit var swRealMischief: Switch
     private lateinit var btnTestMischief: Button
     private lateinit var swCameraGesture: Switch
+    private lateinit var swAutoExplore: Switch
     private lateinit var swAutoUpdate: Switch
     private lateinit var btnCheckUpdate: Button
     private lateinit var btnToggleAi: Button
@@ -200,6 +201,7 @@ class MainActivity : Activity() {
         swRealMischief = findViewById(R.id.swRealMischief)
         btnTestMischief = findViewById(R.id.btnTestMischief)
         swCameraGesture = findViewById(R.id.swCameraGesture)
+        swAutoExplore = findViewById(R.id.swAutoExplore)
         swAutoUpdate = findViewById(R.id.swAutoUpdate)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
         btnToggleAi = findViewById(R.id.btnToggleAi)
@@ -534,6 +536,13 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "Đã bật điều khiển bằng cử chỉ Camera! Hãy phất tay lên/xuống/trái/phải trước camera trước.", Toast.LENGTH_LONG).show()
             } else {
                 CatPrefs.setCameraGestureEnabled(this, false)
+            }
+        }
+        swAutoExplore.isChecked = CatPrefs.isAutoExploreEnabled(this)
+        swAutoExplore.setOnCheckedChangeListener { _, isChecked ->
+            CatPrefs.setAutoExploreEnabled(this, isChecked)
+            if (isChecked) {
+                Toast.makeText(this, "Đã bật tự khám phá (chỉ trong Messenger, Zalo, Facebook & Pets-Care)!", Toast.LENGTH_LONG).show()
             }
         }
         swAutoUpdate.isChecked = CatPrefs.isAutoUpdateEnabled(this)

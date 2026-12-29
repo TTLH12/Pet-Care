@@ -1128,10 +1128,19 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="• Phất tay LÊN / XUỐNG / TRÁI / PHẢI: Bé chạy ra đẩy vuốt màn hình thật theo hướng đó\n• Vẫy tay qua lại: Bé vẫy chào / vui mừng  • Che gần camera: Bé dừng lại &amp; được vuốt ve"
+                android:text="• Phất tay LÊN / XUỐNG / TRÁI / PHẢI: Bé vuốt nhanh &amp; dứt khoát theo hướng đó\n• Che gần camera (~0.5s): Bé tự chạy tới BẬT / TẮT nút công tắc trên màn hình\n• Vẫy tay qua lại: Bé vẫy chào / vui mừng"
                 android:textColor="#8B91A6"
                 android:textSize="11sp"
                 android:lineSpacingExtra="2dp" />
+
+            <Switch
+                android:id="@+id/swAutoExplore"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Cho bé tự ý vào khám phá (CHỈ giới hạn trong Messenger, Zalo, Facebook &amp; Pets-Care)"
+                android:textColor="#74C0FC"
+                android:textSize="12.5sp" />
 
             <Switch
                 android:id="@+id/swAutoUpdate"

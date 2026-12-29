@@ -44,6 +44,12 @@ data class ScreenTextItem(
     val centerY: Float
 )
 
+data class ToggleTarget(
+    val x: Float,
+    val y: Float,
+    val label: String
+)
+
 /**
  * Kho luu nhe cac be mat UI tren man hinh theo thoi gian thuc, chia se giua AccessibilityService va CatOverlayService.
  */
@@ -129,6 +135,31 @@ object PlatformStore {
 
     @Volatile
     var onDispatchMischiefGesture: ((Float, Float, Float, Float, Long) -> Unit)? = null
+
+    @Volatile
+    var onDispatchRealTap: ((Float, Float) -> Unit)? = null
+
+    @Volatile
+    var toggleTargets: List<ToggleTarget> = emptyList()
+
+    /**
+     * Danh sach app duoc phep de thu cung / Roblox tu y vao kham pha hoac tu dong tuong tac:
+     * CHI Messenger, Zalo, Facebook va chinh app Pets-Care!
+     */
+    val ALLOWED_EXPLORE_PACKAGES = listOf(
+        "com.facebook.orca",
+        "com.facebook.mlite",
+        "com.zing.zalo",
+        "com.facebook.katana",
+        "com.facebook.lite",
+        "com.catpet.app"
+    )
+
+    fun isAllowedExplorePackage(pkg: String): Boolean {
+        if (pkg.isEmpty()) return false
+        val low = pkg.lowercase()
+        return ALLOWED_EXPLORE_PACKAGES.any { low == it || low.startsWith("$it.") }
+    }
 
     fun update(newLedges: List<PlatformLedge>) {
         // Loc trung lap gan nhau theo truc Y de tranh chong cheo qua day

@@ -120,10 +120,12 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
     private var pushStartY: Float = 0f
     private var pushEndX: Float = 0f
     private var pushEndY: Float = 0f
-    private var pushDuration: Float = 0.72f
+    private var pushDuration: Float = 0.26f
     private var pushElapsed: Float = 0f
     private var pushGestureFired: Boolean = false
     var onPushGestureTrigger: ((Float, Float, Float, Float, Long) -> Unit)? = null
+    var onTapTargetTrigger: ((Float, Float) -> Unit)? = null
+    private var pendingTapTarget: ToggleTarget? = null
 
     // Bong bong loi thoai AI (Cap do 2)
     var speechText: String = ""
@@ -292,6 +294,19 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         setState(CatState.WALK, 4.2f)
     }
 
+    fun startApproachTapToggle(target: ToggleTarget) {
+        if (state == CatState.HELD || state == CatState.FALL || state == CatState.DANCE_MUSIC) return
+        pendingMischief = null
+        pendingReadComment = null
+        pendingTapTarget = target
+        activePlatform = null
+        hasExternalTarget = true
+        targetX = target.x.coerceIn(marginX, max(marginX, worldW - marginX))
+        targetY = target.y.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+        showEmote("🔘", 1.5f)
+        setState(CatState.TROT, 4.5f)
+    }
+
     fun triggerHumanWave() {
         if (!isHumanoid) return
         if (state == CatState.HELD || state == CatState.FALL || state == CatState.DANCE_MUSIC) return
@@ -443,13 +458,23 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
 
     fun triggerShake() {
         if (state == CatState.HELD || state == CatState.FALL) return
-        setState(CatState.STARTLED, 0.95f)
-        jumpVel = 275f * unitScale
-        altitude = max(altitude, 2f)
-        squashX = 0.80f
-        squashY = 1.26f
-        backArch = 0.9f
-        spawnSpark()
+        // Phản ứng lắc máy mềm mượt, không giật cục mạnh!
+        if (isHumanoid) {
+            showEmote("😮", 1.4f)
+            jumpVel = 120f * unitScale
+            altitude = max(altitude, 1f)
+            squashX = 0.94f
+            squashY = 1.07f
+            setState(CatState.IDLE_STAND, 1.0f)
+        } else {
+            setState(CatState.STARTLED, 0.75f)
+            jumpVel = 145f * unitScale
+            altitude = max(altitude, 1f)
+            squashX = 0.92f
+            squashY = 1.09f
+            backArch = 0.35f
+            spawnSpark()
+        }
     }
 
     fun attractTo(px: Float, py: Float) {
@@ -662,27 +687,37 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
                 val dist = sqrt(dx * dx + dy * dy)
                 val baseSpeed = (if (state == CatState.TROT) 155f else 72f) * unitScale * speedMultiplier
 
-                val arriveDist = if (pendingMischief != null) 28f * unitScale else 14f * unitScale
+                val arriveDist = if (pendingMischief != null || pendingTapTarget != null) 28f * unitScale else 14f * unitScale
                 if (dist < arriveDist || stateTimer <= 0f) {
+                    val tapT = pendingTapTarget
+                    if (tapT != null) {
+                        pendingTapTarget = null
+                        hasExternalTarget = false
+                        onTapTargetTrigger?.invoke(tapT.x, tapT.y)
+                        showEmote("🔘", 1.6f)
+                        setState(CatState.TAP_APP, 1.4f)
+                        return
+                    }
                     val mischief = pendingMischief
                     if (mischief != null) {
                         pendingMischief = null
                         hasExternalTarget = false
-                        val sx = if (dist < 48f * unitScale) mischief.startX else x
-                        val sy = if (dist < 48f * unitScale) mischief.startY else y
+                        val sx = if (dist < 56f * unitScale) mischief.startX else x
+                        val sy = if (dist < 56f * unitScale) mischief.startY else y
                         val dxM = mischief.endX - mischief.startX
                         val dyM = mischief.endY - mischief.startY
                         pushStartX = sx.coerceIn(marginX, max(marginX, worldW - marginX))
                         pushStartY = sy.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
                         pushEndX = (pushStartX + dxM).coerceIn(marginX, max(marginX, worldW - marginX))
                         pushEndY = (pushStartY + dyM).coerceIn(marginTop, max(marginTop, worldH - marginBottom))
-                        pushDuration = 0.68f
+                        // 250ms de tao van toc fling du manh vuot trang / cuon feed dut khoat!
+                        pushDuration = 0.25f
                         pushElapsed = 0f
                         pushPhase = 0f
                         pushGestureFired = false
                         targetYaw = if (abs(dxM) > 18f) (if (dxM >= 0f) 0.92f else -0.92f) else (if (bodyYaw >= 0f) 0.75f else -0.75f)
-                        showEmote("💦", 1.4f)
-                        setState(CatState.PUSH_UI, pushDuration + 0.34f)
+                        showEmote("💨", 1.1f)
+                        setState(CatState.PUSH_UI, pushDuration + 0.28f)
                         return
                     }
                     val readComment = pendingReadComment

@@ -54,6 +54,7 @@ object CatPrefs {
     const val KEY_CALM_WHEN_TYPING = "calm_when_typing"
     const val KEY_REAL_MISCHIEF = "real_mischief"
     const val KEY_CAMERA_GESTURE = "camera_gesture"
+    const val KEY_AUTO_EXPLORE = "auto_explore"
     const val KEY_PET_COUNT = "pet_count"
     const val KEY_AI_ENABLED = "ai_brain_enabled"
     const val KEY_GEMINI_API_KEY = "gemini_api_key"
@@ -245,6 +246,9 @@ object CatPrefs {
 
     fun isCameraGestureEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_CAMERA_GESTURE, false)
     fun setCameraGestureEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_CAMERA_GESTURE, v).apply() }
+
+    fun isAutoExploreEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO_EXPLORE, false)
+    fun setAutoExploreEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_AUTO_EXPLORE, v).apply() }
 
     fun getPetCount(context: Context): Int = prefs(context).getInt(KEY_PET_COUNT, 1).coerceIn(1, 2)
     fun setPetCount(context: Context, count: Int) { prefs(context).edit().putInt(KEY_PET_COUNT, count.coerceIn(1, 2)).apply() }

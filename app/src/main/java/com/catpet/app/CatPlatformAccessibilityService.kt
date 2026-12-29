@@ -110,6 +110,9 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         PlatformStore.onDispatchMischiefGesture = { sx, sy, ex, ey, durMs ->
             handler.post { dispatchRealGesture(sx, sy, ex, ey, durMs) }
         }
+        PlatformStore.onDispatchRealTap = { tx, ty ->
+            handler.post { dispatchRealTap(tx, ty) }
+        }
         updateLockOverlayVisibility()
     }
 
@@ -168,6 +171,7 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
     override fun onDestroy() {
         PlatformStore.onPeekStateChanged = null
         PlatformStore.onDispatchMischiefGesture = null
+        PlatformStore.onDispatchRealTap = null
         PlatformStore.isDispatchingGesture = false
         handler.removeCallbacks(scanRunnable)
         hideLockOverlay()
@@ -554,6 +558,7 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         val found = ArrayList<PlatformLedge>(16)
         val mischiefFound = ArrayList<MischiefTarget>(8)
         val textFound = ArrayList<ScreenTextItem>(8)
+        val toggleFound = ArrayList<ToggleTarget>(10)
         val rect = Rect()
 
         var imeTop = Float.MAX_VALUE
@@ -677,6 +682,14 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         bestBanner = found
             .filter { it.isNotification && it.width >= sw * 0.45f && it.top <= sh * 0.32f }
             .minByOrNull { it.top }
+        // Quet cac nut bat/tat (Switch, CheckBox, ToggleButton) tren man hinh hien tai de cu chi camera co the bat/tat!
+        if (PlatformStore.activeAppSafeForAi) {
+            val activeRoot = try { rootInActiveWindow } catch (_: Exception) { null }
+            if (activeRoot != null) {
+                collectToggleTargets(activeRoot, rect, sw, sh, depth = 0, out = toggleFound)
+            }
+        }
+        PlatformStore.toggleTargets = toggleFound
         PlatformStore.latestNotifTarget = bestBanner
         PlatformStore.mischiefTargets = mischiefFound
 
@@ -700,7 +713,7 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         val y1 = sy.coerceIn(dm.heightPixels * 0.14f, dm.heightPixels * 0.84f)
         val x2 = ex.coerceIn(32f, dm.widthPixels - 32f)
         val y2 = ey.coerceIn(dm.heightPixels * 0.14f, dm.heightPixels * 0.84f)
-        val dur = durationMs.coerceIn(320L, 1000L)
+        val dur = durationMs.coerceIn(190L, 420L)
 
         // Buoc 1: Day 2 o bat cham ra ngoai man hinh & doi 85ms cho InputDispatcher cap nhat truoc khi dispatchGesture!
         PlatformStore.isDispatchingGesture = true
@@ -743,6 +756,81 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
                 PlatformStore.isDispatchingGesture = false
             }
         }, 85L)
+    }
+
+    private fun dispatchRealTap(tx: Float, ty: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        if (!isScreenOn || keyguardManager?.isKeyguardLocked == true) return
+        if (!PlatformStore.activeAppSafeForAi) return
+
+        val dm = resources.displayMetrics
+        val x = tx.coerceIn(24f, dm.widthPixels - 24f)
+        val y = ty.coerceIn(dm.heightPixels * 0.08f, dm.heightPixels * 0.90f)
+
+        PlatformStore.isDispatchingGesture = true
+        syncTouchCatcher(touchCatcherView, touchCatcherLp, null, false)
+        syncTouchCatcher(touchCatcherView2, touchCatcherLp2, null, false)
+
+        val releaseRunnable = Runnable { PlatformStore.isDispatchingGesture = false }
+        handler.postDelayed(releaseRunnable, 350L)
+
+        handler.postDelayed({
+            val path = Path().apply { moveTo(x, y); lineTo(x + 1f, y + 1f) }
+            val stroke = GestureDescription.StrokeDescription(path, 0L, 65L)
+            val desc = GestureDescription.Builder().addStroke(stroke).build()
+            android.util.Log.d("PetMischief", "dispatchRealTap (${x.toInt()},${y.toInt()}) pkg=${PlatformStore.activeAppPackage}")
+            try {
+                val ok = dispatchGesture(desc, object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        handler.removeCallbacks(releaseRunnable)
+                        PlatformStore.isDispatchingGesture = false
+                    }
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        handler.removeCallbacks(releaseRunnable)
+                        PlatformStore.isDispatchingGesture = false
+                    }
+                }, null)
+                if (!ok) {
+                    handler.removeCallbacks(releaseRunnable)
+                    PlatformStore.isDispatchingGesture = false
+                }
+            } catch (_: Exception) {
+                handler.removeCallbacks(releaseRunnable)
+                PlatformStore.isDispatchingGesture = false
+            }
+        }, 80L)
+    }
+
+    private fun collectToggleTargets(
+        node: AccessibilityNodeInfo?,
+        rect: Rect,
+        sw: Float,
+        sh: Float,
+        depth: Int,
+        out: MutableList<ToggleTarget>
+    ) {
+        if (node == null || depth > 6 || out.size >= 10) return
+        if (!node.isVisibleToUser || node.isPassword) return
+
+        val cls = node.className?.toString().orEmpty()
+        val isToggle = node.isCheckable ||
+            cls.contains("Switch", true) ||
+            cls.contains("CheckBox", true) ||
+            cls.contains("ToggleButton", true) ||
+            cls.contains("CompoundButton", true)
+
+        if (isToggle && node.isClickable) {
+            node.getBoundsInScreen(rect)
+            if (rect.width() >= 24 && rect.height() >= 24 && rect.top > sh * 0.08f && rect.bottom < sh * 0.88f) {
+                val lbl = node.text?.toString()?.take(24).orEmpty()
+                out.add(ToggleTarget(rect.exactCenterX().coerceIn(30f, sw - 30f), rect.exactCenterY().coerceIn(sh * 0.10f, sh * 0.86f), lbl))
+            }
+        }
+        val limit = node.childCount.coerceAtMost(12)
+        for (i in 0 until limit) {
+            val child = try { node.getChild(i) } catch (_: Exception) { null }
+            if (child != null) collectToggleTargets(child, rect, sw, sh, depth + 1, out)
+        }
     }
 
     private fun collectMischiefTargets(
