@@ -57,8 +57,8 @@ class CameraGestureController(
         private const val TAG = "CamGesture"
         private const val MODEL_ASSET = "hand_landmarker.task"
         private const val MIN_FRAME_INTERVAL_MS = 65L // ~15 FPS cuc nhay nhung van mat may!
-        private const val SWIPE_COOLDOWN_MS = 650L
-        private const val POSE_COOLDOWN_MS = 1150L
+        private const val SWIPE_COOLDOWN_MS = 550L
+        private const val POSE_COOLDOWN_MS = 850L
         private const val OUT_W = 240
         private const val OUT_H = 320
     }
@@ -88,6 +88,8 @@ class CameraGestureController(
     // On dinh tu the tinh (chi can giu ~3 frame ~180ms de phan hoi nhanh ma khong bam nham!)
     private var candidatePose: AirGesture? = null
     private var candidateFrames = 0
+    private var lastDebugLogMs = 0L
+    private var frameCounter = 0
 
     @SuppressLint("MissingPermission")
     fun start() {
@@ -125,9 +127,9 @@ class CameraGestureController(
                 .setBaseOptions(baseOptions)
                 .setRunningMode(RunningMode.IMAGE)
                 .setNumHands(1)
-                .setMinHandDetectionConfidence(0.42f)
-                .setMinHandPresenceConfidence(0.42f)
-                .setMinTrackingConfidence(0.40f)
+                .setMinHandDetectionConfidence(0.32f)
+                .setMinHandPresenceConfidence(0.32f)
+                .setMinTrackingConfidence(0.30f)
                 .build()
             handLandmarker = HandLandmarker.createFromOptions(context, options)
             rgbBitmap = Bitmap.createBitmap(OUT_W, OUT_H, Bitmap.Config.ARGB_8888)
@@ -203,7 +205,7 @@ class CameraGestureController(
                     try {
                         val req = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
                             addTarget(surface)
-                            set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_OFF)
+                            set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
                             set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
                         }
                         session.setRepeatingRequest(req.build(), null, bgHandler)
@@ -263,17 +265,23 @@ class CameraGestureController(
         val bmp = rgbBitmap ?: return
         val pix = rgbPixels ?: return
 
-        // Chuyen YUV -> Bitmap RGB nho (160x212) xoay dung chieu guong camera truoc -> MediaPipe chay cuc nhanh (~12ms)!
+        // Chuyen YUV -> Bitmap RGB (240x320) xoay dung chieu guong camera truoc -> MediaPipe chay cuc nhanh!
         yuvToPortraitMirrorBitmap(img, bmp, pix)
+        frameCounter++
         val mpImage = BitmapImageBuilder(bmp).build()
         val result = try {
             landmarker.detect(mpImage)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.e(TAG, "detect() failed", e)
             return
         }
 
         val hands = result.landmarks()
         if (hands.isEmpty()) {
+            if (now - lastDebugLogMs > 2000L) {
+                lastDebugLogMs = now
+                Log.d(TAG, "No hand in frame (frames=$frameCounter, img=${img.width}x${img.height})")
+            }
             histCount = 0
             candidatePose = null
             candidateFrames = 0
@@ -299,11 +307,11 @@ class CameraGestureController(
 
         val handScale = hypot(middleMcp.x() - wrist.x(), middleMcp.y() - wrist.y()).coerceAtLeast(0.06f)
 
-        // Kiem tra trang thai tung ngon tay (nguong 1.06f nhay chuan cho ca ngon ap ut va ngon ut!)
+        // Kiem tra trang thai tung ngon tay bang ty le khoang cach tu co tay (chuan ke ca khi tay nghieng!)
         fun isExtended(tipIdx: Int, pipIdx: Int): Boolean {
             val dTip = hypot(lm[tipIdx].x() - wrist.x(), lm[tipIdx].y() - wrist.y())
             val dPip = hypot(lm[pipIdx].x() - wrist.x(), lm[pipIdx].y() - wrist.y())
-            return dTip > dPip * 1.06f && lm[tipIdx].y() < lm[pipIdx].y() + 0.02f
+            return dTip > dPip * 1.08f
         }
 
         val indexUp = isExtended(8, 6)
@@ -408,10 +416,15 @@ class CameraGestureController(
             else -> null
         }
 
+        if (now - lastDebugLogMs > 900L) {
+            lastDebugLogMs = now
+            Log.d(TAG, "HAND seen! up=$fingersUpCount (I=$indexUp M=$middleUp R=$ringUp P=$pinkyUp T=$thumbOut) hand=$handedness idxY=${"%.2f".format(indexTip.y())} scale=${"%.2f".format(handScale)} pose=$detectedPose")
+        }
+
         if (detectedPose != null) {
             if (detectedPose == candidatePose) {
                 candidateFrames++
-                val needed = if (detectedPose == AirGesture.PINCH_TOGGLE || detectedPose == AirGesture.POINT_DOWN_RELAX) 2 else 3
+                val needed = 2
                 if (candidateFrames >= needed) {
                     candidatePose = null
                     candidateFrames = 0
