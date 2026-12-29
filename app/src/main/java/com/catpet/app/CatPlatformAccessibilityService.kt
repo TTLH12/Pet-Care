@@ -198,12 +198,10 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
     }
 
     private fun updateLockOverlayVisibility() {
-        // Giu lop TYPE_ACCESSIBILITY_OVERLAY luon bat khi:
-        // - May dang khoa (sang hoac toi/AOD), HOAC
-        // - CatOverlayService dang chay (de meo LUON hien o TRUOC thanh thong bao & bong bong chat!)
-        val locked = keyguardManager?.isKeyguardLocked == true
-        val overlayOn = PlatformStore.overlayServiceActive
-        val shouldShow = (locked || overlayOn) && !PlatformStore.isPeekActivityActive
+        // Chi hien meo (ca luc mo khoa lan luc khoa/tat man hinh) khi nguoi dung DANG BAT meo!
+        // Neu nguoi dung da bam "Tat meo tren man hinh" -> an HOAN TOAN ca tren man hinh khoa / AOD!
+        val petsEnabled = PlatformStore.overlayServiceActive || CatPrefs.isOverlayRunning(this)
+        val shouldShow = petsEnabled && !PlatformStore.isPeekActivityActive
         isScreenOn = powerManager?.isInteractive == true
         if (shouldShow && !lockOverlayShowing) {
             showLockOverlay()
@@ -429,8 +427,8 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
     override fun doFrame(frameTimeNanos: Long) {
         if (!lockOverlayShowing) return
         val locked = keyguardManager?.isKeyguardLocked == true
-        val overlayOn = PlatformStore.overlayServiceActive
-        if ((!locked && !overlayOn) || PlatformStore.isPeekActivityActive) {
+        val petsEnabled = PlatformStore.overlayServiceActive || CatPrefs.isOverlayRunning(this)
+        if (!petsEnabled || PlatformStore.isPeekActivityActive) {
             hideLockOverlay()
             return
         }

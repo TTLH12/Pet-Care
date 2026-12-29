@@ -921,6 +921,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
     }
 
     override fun onDestroy() {
+        CatPrefs.setOverlayRunning(this, false)
         PlatformStore.overlayServiceActive = false
         PlatformStore.sharedEngine = null
         PlatformStore.sharedRenderer = null
@@ -940,7 +941,6 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         } catch (_: Exception) {
         }
         removeOverlayWindow()
-        CatPrefs.setOverlayRunning(this, false)
         super.onDestroy()
     }
 
