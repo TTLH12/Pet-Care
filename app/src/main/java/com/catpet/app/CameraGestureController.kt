@@ -322,9 +322,13 @@ class CameraGestureController(
 
         val fingersUpCount = (if (indexUp) 1 else 0) + (if (middleUp) 1 else 0) + (if (ringUp) 1 else 0) + (if (pinkyUp) 1 else 0)
 
-        // 1. KIEM TRA CHUYEN DONG NHANH (CHI khi xoe tay >= 3 ngon va phay nhanh -> khong bao gio nham luc gio 1-2-3 ngon!)
+        // 1. KIEM TRA TOC DO DI CHUYEN BAN TAY -> TACH RACH ROI PHAY TAY (DONG) vs TU THE TINH (1-4 NGON, BACK, HOME)!
         val cx = middleMcp.x()
         val cy = middleMcp.y()
+        val prevCx = if (histCount > 0) histX[histCount - 1] else cx
+        val prevCy = if (histCount > 0) histY[histCount - 1] else cy
+        val stepMove = hypot(cx - prevCx, cy - prevCy)
+
         if (histCount < histX.size) {
             histX[histCount] = cx
             histY[histCount] = cy
@@ -338,15 +342,16 @@ class CameraGestureController(
             histY[histY.size - 1] = cy
         }
 
-        if (histCount >= 4 && fingersUpCount >= 3 && (now - lastTriggerMs) >= SWIPE_COOLDOWN_MS) {
+        // Phay tay nhanh (chi can >= 3 frame ~190ms) -> vuot tuc thi!
+        if (histCount >= 3 && fingersUpCount >= 2 && (now - lastTriggerMs) >= SWIPE_COOLDOWN_MS) {
             val dx = histX[histCount - 1] - histX[0]
             val dy = histY[histCount - 1] - histY[0]
             val adx = abs(dx)
             val ady = abs(dy)
 
-            if (adx > 0.21f && adx > ady * 1.35f) {
+            if (adx > 0.17f && adx > ady * 1.30f) {
                 val dir = if (dx > 0f) 1 else -1
-                if (lastHorizDir != 0 && lastHorizDir != dir && (now - lastHorizTimeMs) < 850L) {
+                if (fingersUpCount >= 3 && lastHorizDir != 0 && lastHorizDir != dir && (now - lastHorizTimeMs) < 850L) {
                     lastHorizDir = 0
                     histCount = 0
                     candidatePose = null
@@ -361,7 +366,7 @@ class CameraGestureController(
                 candidateFrames = 0
                 emitGesture(if (dir > 0) AirGesture.SWIPE_RIGHT else AirGesture.SWIPE_LEFT, now)
                 return
-            } else if (ady > 0.20f && ady > adx * 1.35f) {
+            } else if (ady > 0.16f && ady > adx * 1.30f) {
                 histCount = 0
                 lastHorizDir = 0
                 candidatePose = null
@@ -369,6 +374,13 @@ class CameraGestureController(
                 emitGesture(if (dy < 0f) AirGesture.SWIPE_UP else AirGesture.SWIPE_DOWN, now)
                 return
             }
+        }
+
+        // Neu tay DANG DI CHUYEN -> tuyet doi KHONG nhan dien tu the tinh (tranh mo nham Pets-Care / Zalo luc dang phay tay!)
+        if (stepMove > 0.042f) {
+            candidatePose = null
+            candidateFrames = 0
+            return
         }
 
         if ((now - lastTriggerMs) < POSE_COOLDOWN_MS) {
@@ -424,7 +436,15 @@ class CameraGestureController(
         if (detectedPose != null) {
             if (detectedPose == candidatePose) {
                 candidateFrames++
-                val needed = 2
+                // Mo app (1-4 ngon) & Home can giu tay yen ~5 frame (~0.32s) de khong bao gio kich hoat nham khi phay tay!
+                val needed = when (detectedPose) {
+                    AirGesture.FINGER_1_ZALO,
+                    AirGesture.FINGER_2_FACEBOOK,
+                    AirGesture.FINGER_3_MESSENGER,
+                    AirGesture.FINGER_4_PETSCARE,
+                    AirGesture.BACK_HAND_HOME -> 5
+                    else -> 3
+                }
                 if (candidateFrames >= needed) {
                     candidatePose = null
                     candidateFrames = 0
