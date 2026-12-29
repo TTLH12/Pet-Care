@@ -36,5 +36,5 @@ android {
 }
 
 dependencies {
-    // Khong dung thu vien ngoai de build nhanh, nhe pin va tranh loi xung dot phien ban
+    implementation("com.google.mediapipe:tasks-vision:0.10.14")
 }

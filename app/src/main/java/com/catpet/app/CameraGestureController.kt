@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCaptureSession
 import android.hardware.camera2.CameraCharacteristics
@@ -16,7 +17,12 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import kotlin.math.abs
+import kotlin.math.hypot
 
 enum class AirGesture {
     SWIPE_UP,
@@ -24,13 +30,24 @@ enum class AirGesture {
     SWIPE_LEFT,
     SWIPE_RIGHT,
     WAVE_HELLO,
-    HOLD_STOP
+    POINT_UP_NOTIF,
+    POINT_DOWN_RELAX,
+    PINCH_TOGGLE,
+    FIST_BACK,
+    BACK_HAND_HOME,
+    FINGER_1_ZALO,
+    FINGER_2_FACEBOOK,
+    FINGER_3_MESSENGER,
+    FINGER_4_PETSCARE
 }
 
 /**
- * Bo nhan dien cu chi tay qua Camera truoc (Camera2 + luoi do sang 32x24 sieu nhe ~11 FPS).
- * - Khong dung thu vien ngoai, khong gui anh ra mang, cuc mat may va tiet kiem pin.
- * - Nhan dien: Phat tay LEN / XUONG / TRAI / PHAI, vay tay chao, va che gan camera de dung.
+ * Bo nhan dien 21 khop ban tay bang MediaPipe Hand Landmarker (on-device, offline, ~15 FPS, sieu nhanh & mat may).
+ * - Nhan dien chinh xac 1/2/3/4 ngon mo app (Zalo / Facebook / Messenger / Pets-Care).
+ * - Phat tay phai/trai/len/xuong -> vuot man hinh tuc thi!
+ * - Chup 2 ngon -> bat/tat nut gan nhat.
+ * - Chia 1 ngon len troi -> keo thanh thong bao. Chi xuong dat -> ngoi thu gian.
+ * - Nam tay gan -> Back. Lung ban tay -> Home. Vay tay -> chao lai.
  */
 class CameraGestureController(
     private val context: Context,
@@ -38,10 +55,12 @@ class CameraGestureController(
 ) {
     companion object {
         private const val TAG = "CamGesture"
-        private const val GRID_W = 32
-        private const val GRID_H = 24
-        private const val MIN_FRAME_INTERVAL_MS = 85L
-        private const val GESTURE_COOLDOWN_MS = 1100L
+        private const val MODEL_ASSET = "hand_landmarker.task"
+        private const val MIN_FRAME_INTERVAL_MS = 62L // ~16 FPS cuc nhay nhung van mat may!
+        private const val SWIPE_COOLDOWN_MS = 520L
+        private const val POSE_COOLDOWN_MS = 1250L
+        private const val OUT_W = 160
+        private const val OUT_H = 212
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -50,21 +69,25 @@ class CameraGestureController(
     private var cameraDevice: CameraDevice? = null
     private var captureSession: CameraCaptureSession? = null
     private var imageReader: ImageReader? = null
+    private var handLandmarker: HandLandmarker? = null
     private var sensorOrientation = 270
     private var running = false
 
-    private val prevGrid = IntArray(GRID_W * GRID_H)
-    private var hasPrev = false
+    private var rgbBitmap: Bitmap? = null
+    private var rgbPixels: IntArray? = null
     private var lastProcessMs = 0L
     private var lastTriggerMs = 0L
 
-    // Theo doi quy dao tay trong 5 frame gan nhat
-    private val histX = FloatArray(6)
-    private val histY = FloatArray(6)
+    // Theo doi quy dao ban tay de nhan dien phat tay / vay tay sieu nhay!
+    private val histX = FloatArray(5)
+    private val histY = FloatArray(5)
     private var histCount = 0
-    private var darkFrames = 0
     private var lastHorizDir = 0
     private var lastHorizTimeMs = 0L
+
+    // On dinh tu the tinh (chi can giu ~3 frame ~180ms de phan hoi nhanh ma khong bam nham!)
+    private var candidatePose: AirGesture? = null
+    private var candidateFrames = 0
 
     @SuppressLint("MissingPermission")
     fun start() {
@@ -77,21 +100,55 @@ class CameraGestureController(
         val frontId = findFrontCamera(cm) ?: return
 
         running = true
-        hasPrev = false
         histCount = 0
-        darkFrames = 0
+        candidatePose = null
+        candidateFrames = 0
 
         bgThread = HandlerThread("PetCamGesture").also { it.start() }
         bgHandler = Handler(bgThread!!.looper)
 
+        bgHandler?.post {
+            if (!initLandmarker()) {
+                running = false
+                return@post
+            }
+            openFrontCamera(cm, frontId)
+        }
+    }
+
+    private fun initLandmarker(): Boolean {
+        return try {
+            val baseOptions = BaseOptions.builder()
+                .setModelAssetPath(MODEL_ASSET)
+                .build()
+            val options = HandLandmarker.HandLandmarkerOptions.builder()
+                .setBaseOptions(baseOptions)
+                .setRunningMode(RunningMode.IMAGE)
+                .setNumHands(1)
+                .setMinHandDetectionConfidence(0.55f)
+                .setMinHandPresenceConfidence(0.55f)
+                .setMinTrackingConfidence(0.50f)
+                .build()
+            handLandmarker = HandLandmarker.createFromOptions(context, options)
+            rgbBitmap = Bitmap.createBitmap(OUT_W, OUT_H, Bitmap.Config.ARGB_8888)
+            rgbPixels = IntArray(OUT_W * OUT_H)
+            Log.d(TAG, "MediaPipe HandLandmarker initialized")
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to init HandLandmarker", e)
+            false
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun openFrontCamera(cm: CameraManager, frontId: String) {
         try {
             val chars = cm.getCameraCharacteristics(frontId)
             sensorOrientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 270
             val map = chars.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             val sizes = map?.getOutputSizes(ImageFormat.YUV_420_888)
-            // Chon do phan giai nho nhat >= 160x120 de cuc ky mat may & it ton pin!
             val chosen = sizes
-                ?.filter { it.width >= 160 && it.height >= 120 }
+                ?.filter { it.width >= 240 && it.height >= 180 }
                 ?.minByOrNull { it.width * it.height }
                 ?: sizes?.minByOrNull { it.width * it.height }
                 ?: android.util.Size(320, 240)
@@ -130,7 +187,7 @@ class CameraGestureController(
                 }
             }, bgHandler)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to start camera gesture", e)
+            Log.e(TAG, "Failed to open front camera", e)
             stop()
         }
     }
@@ -150,7 +207,7 @@ class CameraGestureController(
                             set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
                         }
                         session.setRepeatingRequest(req.build(), null, bgHandler)
-                        Log.d(TAG, "Camera gesture session active (sensorOrientation=$sensorOrientation)")
+                        Log.d(TAG, "MediaPipe camera session active (rot=$sensorOrientation)")
                     } catch (e: Exception) {
                         Log.e(TAG, "Repeating request failed", e)
                     }
@@ -173,11 +230,17 @@ class CameraGestureController(
         cameraDevice = null
         try { imageReader?.close() } catch (_: Exception) {}
         imageReader = null
+        try { handLandmarker?.close() } catch (_: Exception) {}
+        handLandmarker = null
+        try { rgbBitmap?.recycle() } catch (_: Exception) {}
+        rgbBitmap = null
+        rgbPixels = null
         try { bgThread?.quitSafely() } catch (_: Exception) {}
         bgThread = null
         bgHandler = null
-        hasPrev = false
         histCount = 0
+        candidatePose = null
+        candidateFrames = 0
     }
 
     private fun findFrontCamera(cm: CameraManager): String? {
@@ -196,128 +259,225 @@ class CameraGestureController(
         if (now - lastProcessMs < MIN_FRAME_INTERVAL_MS) return
         lastProcessMs = now
 
+        val landmarker = handLandmarker ?: return
+        val bmp = rgbBitmap ?: return
+        val pix = rgbPixels ?: return
+
+        // Chuyen YUV -> Bitmap RGB nho (160x212) xoay dung chieu guong camera truoc -> MediaPipe chay cuc nhanh (~12ms)!
+        yuvToPortraitMirrorBitmap(img, bmp, pix)
+        val mpImage = BitmapImageBuilder(bmp).build()
+        val result = try {
+            landmarker.detect(mpImage)
+        } catch (_: Exception) {
+            return
+        }
+
+        val hands = result.landmarks()
+        if (hands.isEmpty()) {
+            histCount = 0
+            candidatePose = null
+            candidateFrames = 0
+            return
+        }
+
+        val lm = hands[0]
+        val handedness = result.handednesses().firstOrNull()?.firstOrNull()?.categoryName() ?: "Right"
+
+        val wrist = lm[0]
+        val thumbTip = lm[4]
+        val indexMcp = lm[5]
+        val indexPip = lm[6]
+        val indexTip = lm[8]
+        val middleMcp = lm[9]
+        val middlePip = lm[10]
+        val middleTip = lm[12]
+        val ringPip = lm[14]
+        val ringTip = lm[16]
+        val pinkyMcp = lm[17]
+        val pinkyPip = lm[18]
+        val pinkyTip = lm[20]
+
+        val handScale = hypot(middleMcp.x() - wrist.x(), middleMcp.y() - wrist.y()).coerceAtLeast(0.06f)
+
+        // Kiem tra trang thai tung ngon tay (so sanh khoang cach dau ngon vs khop giua toi co tay -> chuan o moi goc nghieng!)
+        fun isExtended(tipIdx: Int, pipIdx: Int): Boolean {
+            val dTip = hypot(lm[tipIdx].x() - wrist.x(), lm[tipIdx].y() - wrist.y())
+            val dPip = hypot(lm[pipIdx].x() - wrist.x(), lm[pipIdx].y() - wrist.y())
+            return dTip > dPip * 1.15f && lm[tipIdx].y() < lm[pipIdx].y() + 0.03f
+        }
+
+        val indexUp = isExtended(8, 6)
+        val middleUp = isExtended(12, 10)
+        val ringUp = isExtended(16, 14)
+        val pinkyUp = isExtended(20, 18)
+        val thumbOut = hypot(thumbTip.x() - pinkyMcp.x(), thumbTip.y() - pinkyMcp.y()) > handScale * 1.18f
+
+        val fingersUpCount = (if (indexUp) 1 else 0) + (if (middleUp) 1 else 0) + (if (ringUp) 1 else 0) + (if (pinkyUp) 1 else 0)
+
+        // 1. KIEM TRA CHUYEN DONG NHANH (PHAY TAY LEN / XUONG / TRAI / PHAI & VAY TAY CHAO)
+        val cx = middleMcp.x()
+        val cy = middleMcp.y()
+        if (histCount < histX.size) {
+            histX[histCount] = cx
+            histY[histCount] = cy
+            histCount++
+        } else {
+            for (i in 0 until histX.size - 1) {
+                histX[i] = histX[i + 1]
+                histY[i] = histY[i + 1]
+            }
+            histX[histX.size - 1] = cx
+            histY[histY.size - 1] = cy
+        }
+
+        if (histCount >= 3 && (now - lastTriggerMs) >= SWIPE_COOLDOWN_MS) {
+            val dx = histX[histCount - 1] - histX[0]
+            val dy = histY[histCount - 1] - histY[0]
+            val adx = abs(dx)
+            val ady = abs(dy)
+
+            if (adx > 0.18f && adx > ady * 1.35f) {
+                val dir = if (dx > 0f) 1 else -1
+                if (fingersUpCount >= 3 && lastHorizDir != 0 && lastHorizDir != dir && (now - lastHorizTimeMs) < 800L) {
+                    lastHorizDir = 0
+                    histCount = 0
+                    candidatePose = null
+                    candidateFrames = 0
+                    emitGesture(AirGesture.WAVE_HELLO, now)
+                    return
+                }
+                lastHorizDir = dir
+                lastHorizTimeMs = now
+                histCount = 0
+                candidatePose = null
+                candidateFrames = 0
+                emitGesture(if (dir > 0) AirGesture.SWIPE_RIGHT else AirGesture.SWIPE_LEFT, now)
+                return
+            } else if (ady > 0.16f && ady > adx * 1.35f) {
+                histCount = 0
+                lastHorizDir = 0
+                candidatePose = null
+                candidateFrames = 0
+                emitGesture(if (dy < 0f) AirGesture.SWIPE_UP else AirGesture.SWIPE_DOWN, now)
+                return
+            }
+        }
+
+        if ((now - lastTriggerMs) < POSE_COOLDOWN_MS) {
+            candidatePose = null
+            candidateFrames = 0
+            return
+        }
+
+        // 2. KIEM TRA TU THE BAN TAY TINH (PINCH, CHI XUONG, CHI LEN TROI, NAM TAY, LUNG BAN TAY, 1-2-3-4 NGON)
+        val minPinchDist = minOf(
+            hypot(thumbTip.x() - indexTip.x(), thumbTip.y() - indexTip.y()),
+            hypot(thumbTip.x() - middleTip.x(), thumbTip.y() - middleTip.y()),
+            hypot(thumbTip.x() - ringTip.x(), thumbTip.y() - ringTip.y()),
+            hypot(thumbTip.x() - pinkyTip.x(), thumbTip.y() - pinkyTip.y())
+        )
+        val isPinch = (minPinchDist < handScale * 0.36f) && (fingersUpCount >= 1)
+
+        // Chi ngon tro xuong dat (dau ngon tro thap hon khop goc & co tay)
+        val indexPointingDown = (indexTip.y() > indexMcp.y() + handScale * 0.45f) &&
+            (indexTip.y() > indexPip.y() + 0.02f) &&
+            !middleUp && !ringUp && !pinkyUp
+
+        // Nam tay lai gan (0 ngon gio, ban tay du to)
+        val isFist = fingersUpCount == 0 && !thumbOut && !indexPointingDown && handScale > 0.12f
+
+        // Lung ban tay (5 ngon mo, chieu Index-Pinky dao nguoc so voi long ban tay!)
+        val isBackOfHand = fingersUpCount == 4 && thumbOut && (
+            if (handedness.equals("Right", true)) indexMcp.x() > pinkyMcp.x()
+            else indexMcp.x() < pinkyMcp.x()
+        )
+
+        val detectedPose: AirGesture? = when {
+            isPinch -> AirGesture.PINCH_TOGGLE
+            indexPointingDown -> AirGesture.POINT_DOWN_RELAX
+            isFist -> AirGesture.FIST_BACK
+            isBackOfHand -> AirGesture.BACK_HAND_HOME
+            // 1 ngon: chia len cao phia tren khung hinh -> keo thanh thong bao; de tam giua -> mo Zalo!
+            indexUp && !middleUp && !ringUp && !pinkyUp ->
+                if (indexTip.y() < 0.34f) AirGesture.POINT_UP_NOTIF else AirGesture.FINGER_1_ZALO
+            // 2 ngon -> Facebook
+            indexUp && middleUp && !ringUp && !pinkyUp -> AirGesture.FINGER_2_FACEBOOK
+            // 3 ngon -> Messenger
+            indexUp && middleUp && ringUp && !pinkyUp -> AirGesture.FINGER_3_MESSENGER
+            // 4 ngon (khep ngon cai) -> Pets-Care
+            fingersUpCount == 4 && !thumbOut -> AirGesture.FINGER_4_PETSCARE
+            else -> null
+        }
+
+        if (detectedPose != null) {
+            if (detectedPose == candidatePose) {
+                candidateFrames++
+                val needed = if (detectedPose == AirGesture.PINCH_TOGGLE || detectedPose == AirGesture.POINT_DOWN_RELAX) 2 else 3
+                if (candidateFrames >= needed) {
+                    candidatePose = null
+                    candidateFrames = 0
+                    emitGesture(detectedPose, now)
+                }
+            } else {
+                candidatePose = detectedPose
+                candidateFrames = 1
+            }
+        } else {
+            candidatePose = null
+            candidateFrames = 0
+        }
+    }
+
+    private fun yuvToPortraitMirrorBitmap(img: android.media.Image, outBmp: Bitmap, outPix: IntArray) {
         val yPlane = img.planes[0]
-        val buf = yPlane.buffer
-        val rowStride = yPlane.rowStride
-        val pixelStride = yPlane.pixelStride
+        val uPlane = img.planes[1]
+        val vPlane = img.planes[2]
+        val yBuf = yPlane.buffer
+        val uBuf = uPlane.buffer
+        val vBuf = vPlane.buffer
+        val yRowStride = yPlane.rowStride
+        val yPixStride = yPlane.pixelStride
+        val uRowStride = uPlane.rowStride
+        val uPixStride = uPlane.pixelStride
+        val vRowStride = vPlane.rowStride
+        val vPixStride = vPlane.pixelStride
         val w = img.width
         val h = img.height
 
-        var totalLuma = 0L
-        var activeCells = 0
-        var sumX = 0f
-        var sumY = 0f
-        var sumW = 0f
-
-        for (gy in 0 until GRID_H) {
-            val sy = (gy * h) / GRID_H
-            val rowOff = sy * rowStride
-            for (gx in 0 until GRID_W) {
-                val sx = (gx * w) / GRID_W
-                val idx = rowOff + sx * pixelStride
-                if (idx >= buf.limit()) continue
-                val luma = buf.get(idx).toInt() and 0xFF
-                totalLuma += luma
-
-                val cellIdx = gy * GRID_W + gx
-                if (hasPrev) {
-                    val diff = abs(luma - prevGrid[cellIdx])
-                    if (diff > 24) {
-                        activeCells++
-                        val nx = gx.toFloat() / GRID_W
-                        val ny = gy.toFloat() / GRID_H
-                        // Quy doi toa do cam bien truoc sang toa do mat nguoi dung (portrait mirror)
-                        val ux: Float
-                        val uy: Float
-                        when (sensorOrientation) {
-                            270 -> {
-                                ux = 1f - ny
-                                uy = 1f - nx
-                            }
-                            90 -> {
-                                ux = ny
-                                uy = nx
-                            }
-                            else -> {
-                                ux = 1f - nx
-                                uy = ny
-                            }
-                        }
-                        val weight = diff.toFloat()
-                        sumX += ux * weight
-                        sumY += uy * weight
-                        sumW += weight
+        for (oy in 0 until OUT_H) {
+            val ny = oy.toFloat() / OUT_H
+            for (ox in 0 until OUT_W) {
+                val nx = ox.toFloat() / OUT_W
+                val sx: Int
+                val sy: Int
+                when (sensorOrientation) {
+                    270 -> {
+                        sx = ((1f - ny) * (w - 1)).toInt().coerceIn(0, w - 1)
+                        sy = ((1f - nx) * (h - 1)).toInt().coerceIn(0, h - 1)
+                    }
+                    90 -> {
+                        sx = (ny * (w - 1)).toInt().coerceIn(0, w - 1)
+                        sy = (nx * (h - 1)).toInt().coerceIn(0, h - 1)
+                    }
+                    else -> {
+                        sx = ((1f - nx) * (w - 1)).toInt().coerceIn(0, w - 1)
+                        sy = (ny * (h - 1)).toInt().coerceIn(0, h - 1)
                     }
                 }
-                prevGrid[cellIdx] = luma
+                val yIdx = sy * yRowStride + sx * yPixStride
+                val uvIdxU = (sy shr 1) * uRowStride + (sx shr 1) * uPixStride
+                val uvIdxV = (sy shr 1) * vRowStride + (sx shr 1) * vPixStride
+                val yVal = if (yIdx < yBuf.limit()) (yBuf.get(yIdx).toInt() and 0xFF) else 128
+                val uVal = if (uvIdxU < uBuf.limit()) ((uBuf.get(uvIdxU).toInt() and 0xFF) - 128) else 0
+                val vVal = if (uvIdxV < vBuf.limit()) ((vBuf.get(uvIdxV).toInt() and 0xFF) - 128) else 0
+
+                val r = (yVal + (1.370705f * vVal).toInt()).coerceIn(0, 255)
+                val g = (yVal - (0.337633f * uVal).toInt() - (0.698001f * vVal).toInt()).coerceIn(0, 255)
+                val b = (yVal + (1.732446f * uVal).toInt()).coerceIn(0, 255)
+                outPix[oy * OUT_W + ox] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
             }
         }
-        hasPrev = true
-
-        if (now - lastTriggerMs < GESTURE_COOLDOWN_MS) {
-            histCount = 0
-            return
-        }
-
-        // 1. Che gan camera bang long ban tay (man hinh toi han trong ~0.45s) -> HOLD_STOP!
-        val avgLuma = totalLuma / (GRID_W * GRID_H)
-        if (avgLuma < 24) {
-            darkFrames++
-            if (darkFrames >= 5) {
-                darkFrames = 0
-                histCount = 0
-                emitGesture(AirGesture.HOLD_STOP, now)
-            }
-            return
-        } else {
-            darkFrames = 0
-        }
-
-        // 2. Theo doi chuyen dong ban tay du manh (bo qua nhieu nho cua mat/moi)
-        if (activeCells >= 26 && sumW > 0f) {
-            val cx = sumX / sumW
-            val cy = sumY / sumW
-            if (histCount < histX.size) {
-                histX[histCount] = cx
-                histY[histCount] = cy
-                histCount++
-            } else {
-                for (i in 0 until histX.size - 1) {
-                    histX[i] = histX[i + 1]
-                    histY[i] = histY[i + 1]
-                }
-                histX[histX.size - 1] = cx
-                histY[histY.size - 1] = cy
-            }
-
-            if (histCount >= 3) {
-                val dx = histX[histCount - 1] - histX[0]
-                val dy = histY[histCount - 1] - histY[0]
-                val adx = abs(dx)
-                val ady = abs(dy)
-
-                if (adx > 0.24f && adx > ady * 1.25f) {
-                    val dir = if (dx > 0f) 1 else -1
-                    // Neu vay nguoc chieu lien tiep trong < 950ms -> WAVE_HELLO!
-                    if (lastHorizDir != 0 && lastHorizDir != dir && (now - lastHorizTimeMs) < 950L) {
-                        lastHorizDir = 0
-                        histCount = 0
-                        emitGesture(AirGesture.WAVE_HELLO, now)
-                    } else {
-                        lastHorizDir = dir
-                        lastHorizTimeMs = now
-                        histCount = 0
-                        emitGesture(if (dir > 0) AirGesture.SWIPE_RIGHT else AirGesture.SWIPE_LEFT, now)
-                    }
-                } else if (ady > 0.22f && ady > adx * 1.25f) {
-                    histCount = 0
-                    lastHorizDir = 0
-                    emitGesture(if (dy < 0f) AirGesture.SWIPE_UP else AirGesture.SWIPE_DOWN, now)
-                }
-            }
-        } else {
-            histCount = 0
-        }
+        outBmp.setPixels(outPix, 0, OUT_W, 0, 0, OUT_W, OUT_H)
     }
 
     private fun emitGesture(g: AirGesture, nowMs: Long) {

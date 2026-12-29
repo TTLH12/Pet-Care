@@ -140,6 +140,9 @@ object PlatformStore {
     var onDispatchRealTap: ((Float, Float) -> Unit)? = null
 
     @Volatile
+    var onGlobalAction: ((Int) -> Unit)? = null
+
+    @Volatile
     var toggleTargets: List<ToggleTarget> = emptyList()
 
     /**

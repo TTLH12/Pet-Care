@@ -307,6 +307,43 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         setState(CatState.TROT, 4.5f)
     }
 
+    /**
+     * Phat vuot man hinh TUC THI khi nguoi dung ra hieu tay (khong doi chay qua man hinh -> phan hoi sieu nhanh!).
+     */
+    fun instantPushUi(sx: Float, sy: Float, ex: Float, ey: Float) {
+        if (state == CatState.HELD || state == CatState.FALL) return
+        pendingMischief = null
+        pendingReadComment = null
+        pendingTapTarget = null
+        hasExternalTarget = false
+        pushStartX = sx.coerceIn(marginX, max(marginX, worldW - marginX))
+        pushStartY = sy.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+        pushEndX = ex.coerceIn(marginX, max(marginX, worldW - marginX))
+        pushEndY = ey.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+        x = pushStartX
+        y = pushStartY
+        pushDuration = 0.24f
+        pushElapsed = 0.18f // Kich hoat dispatchGesture gan nhu tuc thi (~20ms)!
+        pushPhase = 0f
+        pushGestureFired = false
+        val dxM = ex - sx
+        targetYaw = if (abs(dxM) > 18f) (if (dxM >= 0f) 0.92f else -0.92f) else (if (bodyYaw >= 0f) 0.75f else -0.75f)
+        setState(CatState.PUSH_UI, pushDuration + 0.16f)
+    }
+
+    fun sitAndRelax() {
+        if (state == CatState.HELD || state == CatState.FALL) return
+        pendingMischief = null
+        pendingReadComment = null
+        pendingTapTarget = null
+        hasExternalTarget = false
+        vx = 0f
+        vy = 0f
+        targetYaw = 0f
+        showEmote("😌", 2.4f)
+        setState(CatState.SIT, 6.5f)
+    }
+
     fun triggerHumanWave() {
         if (!isHumanoid) return
         if (state == CatState.HELD || state == CatState.FALL || state == CatState.DANCE_MUSIC) return

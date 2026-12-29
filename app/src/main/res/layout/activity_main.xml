@@ -1128,7 +1128,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="• Phất tay LÊN / XUỐNG / TRÁI / PHẢI: Bé vuốt nhanh &amp; dứt khoát theo hướng đó\n• Che gần camera (~0.5s): Bé tự chạy tới BẬT / TẮT nút công tắc trên màn hình\n• Vẫy tay qua lại: Bé vẫy chào / vui mừng"
+                android:text="• 1 ngón: Mở Zalo • 2 ngón: Facebook • 3 ngón: Messenger • 4 ngón: Pets-Care\n• Chỉa 1 ngón lên cao: Kéo thanh thông báo • Chỉ xuống đất: Ngồi thư giãn\n• Phẩy tay Trái/Phải/Lên/Xuống: Vuốt màn hình tức thì • Vẫy tay: Chào lại\n• Chụp 2 ngón vào nhau: Bật/Tắt nút gần nhất\n• Nắm tay lại gần: Nút Thoát (Back) • Lưng bàn tay: Thoát tổng (Home)"
                 android:textColor="#8B91A6"
                 android:textSize="11sp"
                 android:lineSpacingExtra="2dp" />
@@ -1138,7 +1138,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:text="Cho bé tự ý vào khám phá (CHỈ giới hạn trong Messenger, Zalo, Facebook &amp; Pets-Care)"
+                android:text="Cho bé leo lên biểu tượng app &amp; khám phá (KHÔNG tự ý mở app)"
                 android:textColor="#74C0FC"
                 android:textSize="12.5sp" />
 

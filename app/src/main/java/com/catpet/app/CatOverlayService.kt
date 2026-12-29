@@ -562,19 +562,23 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             nextMischiefMs = nowUp + 5_000L
         }
 
-        // Tu dong vao kham pha (CHI duoc phep mo Messenger, Zalo, Facebook hoac Pets-Care khi nguoi dung bat!)
+        // Khong tu y mo ung dung! Khi bat kham pha -> be tu leo len cac bieu tuong app / the card tren man hinh de ngo nghien xem xet
         if (CatPrefs.isAutoExploreEnabled(this) &&
             PlatformStore.serviceConnected &&
-            PlatformStore.activeAppSafeForAi &&
             !imeOpen &&
-            PlatformStore.currentAppContext != AppContextMode.GAME
+            PlatformStore.ledges.isNotEmpty()
         ) {
             if (nextAutoExploreMs == 0L) {
-                nextAutoExploreMs = nowUp + peekRng.nextLong(45_000L, 95_000L)
+                nextAutoExploreMs = nowUp + peekRng.nextLong(14_000L, 28_000L)
             }
-            if (nowUp >= nextAutoExploreMs && !PlatformStore.isDispatchingGesture) {
-                nextAutoExploreMs = nowUp + peekRng.nextLong(75_000L, 140_000L)
-                exploreAllowedApp()
+            if (nowUp >= nextAutoExploreMs && socialInitiator == 0 && !PlatformStore.isDispatchingGesture) {
+                nextAutoExploreMs = nowUp + peekRng.nextLong(22_000L, 45_000L)
+                val chosen = if (petCount >= 2 && peekRng.nextBoolean()) engine2 else engine
+                if (chosen.state in listOf(CatState.IDLE_STAND, CatState.SIT, CatState.WALK)) {
+                    val ledge = PlatformStore.ledges[peekRng.nextInt(PlatformStore.ledges.size)]
+                    chosen.reactToNotification(ledge)
+                    if (chosen.isHumanoid) chosen.showEmote("🔍", 2.0f)
+                }
             }
         }
         if (petCount >= 2) {
@@ -704,25 +708,25 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         val h = engine.worldH
         when (gesture) {
             AirGesture.SWIPE_UP -> {
-                engine.showEmote("⬆️", 1.2f)
-                engine.startApproachMischief(MischiefTarget(w * 0.52f, h * 0.74f, w * 0.52f, h * 0.20f, "scroll"))
+                engine.showEmote("⬆️", 1.1f)
+                engine.instantPushUi(w * 0.52f, h * 0.74f, w * 0.52f, h * 0.20f)
             }
             AirGesture.SWIPE_DOWN -> {
-                engine.showEmote("⬇️", 1.2f)
-                engine.startApproachMischief(MischiefTarget(w * 0.52f, h * 0.22f, w * 0.52f, h * 0.76f, "scroll"))
+                engine.showEmote("⬇️", 1.1f)
+                engine.instantPushUi(w * 0.52f, h * 0.22f, w * 0.52f, h * 0.76f)
             }
             AirGesture.SWIPE_LEFT -> {
-                engine.showEmote("⬅️", 1.2f)
-                engine.startApproachMischief(MischiefTarget(w * 0.84f, h * 0.50f, w * 0.16f, h * 0.50f, "scroll"))
+                engine.showEmote("⬅️", 1.1f)
+                engine.instantPushUi(w * 0.84f, h * 0.50f, w * 0.16f, h * 0.50f)
             }
             AirGesture.SWIPE_RIGHT -> {
-                engine.showEmote("➡️", 1.2f)
-                engine.startApproachMischief(MischiefTarget(w * 0.16f, h * 0.50f, w * 0.84f, h * 0.50f, "scroll"))
+                engine.showEmote("➡️", 1.1f)
+                engine.instantPushUi(w * 0.16f, h * 0.50f, w * 0.84f, h * 0.50f)
             }
             AirGesture.WAVE_HELLO -> {
                 if (engine.isHumanoid) {
                     engine.triggerHumanWave()
-                    engine.saySpeech("Chào bạn nha! 👋", 3.2f)
+                    engine.saySpeech("Chào bạn nha! 👋", 3.0f)
                 } else {
                     engine.tapCat()
                     engine.showEmote("❤", 2.0f)
@@ -731,8 +735,17 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                     if (engine2.isHumanoid) engine2.triggerHumanWave() else engine2.tapCat()
                 }
             }
-            AirGesture.HOLD_STOP -> {
-                // Neu tren man hinh co nut Bat/Tat (Switch/CheckBox/Toggle) -> be chay toi BAM BAT/TAT nut do!
+            AirGesture.POINT_UP_NOTIF -> {
+                engine.showEmote("🔔", 1.8f)
+                if (engine.isHumanoid) engine.saySpeech("Kéo thông báo xuống cho bạn nè!", 2.6f)
+                PlatformStore.onGlobalAction?.invoke(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)
+            }
+            AirGesture.POINT_DOWN_RELAX -> {
+                engine.sitAndRelax()
+                if (engine.isHumanoid) engine.saySpeech("Ngồi nghỉ chút thôi 😌", 2.8f)
+                if (petCount >= 2) engine2.sitAndRelax()
+            }
+            AirGesture.PINCH_TOGGLE -> {
                 val toggles = PlatformStore.toggleTargets
                 if (toggles.isNotEmpty() && PlatformStore.activeAppSafeForAi) {
                     val nearest = toggles.minByOrNull { t ->
@@ -740,46 +753,44 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                         val dy = t.y - engine.y
                         dx * dx + dy * dy
                     }!!
-                    if (engine.isHumanoid) {
-                        engine.saySpeech("Để mình bấm nút này nha! 🔘", 2.8f)
-                    }
+                    if (engine.isHumanoid) engine.saySpeech("Bấm nút này nha! 🔘", 2.4f)
                     engine.startApproachTapToggle(nearest)
                 } else {
-                    engine.showEmote("✋", 2.0f)
-                    engine.petCat()
-                    if (petCount >= 2) {
-                        engine2.showEmote("✋", 2.0f)
-                        engine2.petCat()
-                    }
+                    engine.showEmote("🤏", 1.5f)
                 }
             }
+            AirGesture.FIST_BACK -> {
+                engine.showEmote("↩️", 1.4f)
+                if (engine.isHumanoid) engine.saySpeech("Quay lại nè!", 2.0f)
+                PlatformStore.onGlobalAction?.invoke(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK)
+            }
+            AirGesture.BACK_HAND_HOME -> {
+                engine.showEmote("🏠", 1.6f)
+                if (engine.isHumanoid) engine.saySpeech("Về màn hình chính!", 2.2f)
+                PlatformStore.onGlobalAction?.invoke(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+            }
+            AirGesture.FINGER_1_ZALO -> launchAllowedApp(listOf("com.zing.zalo"), "Zalo")
+            AirGesture.FINGER_2_FACEBOOK -> launchAllowedApp(listOf("com.facebook.katana", "com.facebook.lite"), "Facebook")
+            AirGesture.FINGER_3_MESSENGER -> launchAllowedApp(listOf("com.facebook.orca", "com.facebook.mlite"), "Messenger")
+            AirGesture.FINGER_4_PETSCARE -> launchAllowedApp(listOf(packageName), "Pets-Care")
         }
     }
 
-    private fun exploreAllowedApp() {
-        val candidates = PlatformStore.ALLOWED_EXPLORE_PACKAGES
-            .filter { it != PlatformStore.activeAppPackage }
-            .mapNotNull { pkg ->
+    private fun launchAllowedApp(packages: List<String>, label: String) {
+        for (pkg in packages) {
+            val intent = try { packageManager.getLaunchIntentForPackage(pkg) } catch (_: Exception) { null }
+            if (intent != null) {
+                engine.showEmote("🚀", 1.8f)
+                if (engine.isHumanoid) engine.saySpeech("Mở $label cho bạn ngay!", 2.8f)
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 try {
-                    packageManager.getLaunchIntentForPackage(pkg)?.let { pkg to it }
+                    startActivity(intent)
                 } catch (_: Exception) {
-                    null
                 }
+                return
             }
-        if (candidates.isEmpty()) return
-        val (pkg, intent) = candidates[peekRng.nextInt(candidates.size)]
-        val label = when {
-            pkg.contains("orca") || pkg.contains("mlite") -> "Messenger"
-            pkg.contains("zalo") -> "Zalo"
-            pkg.contains("katana") || pkg.contains("lite") -> "Facebook"
-            else -> "Pets-Care"
         }
-        engine.saySpeech("Qua $label khám phá chút nha! 🚀", 3.4f)
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            startActivity(intent)
-        } catch (_: Exception) {
-        }
+        engine.showEmote("❓", 1.6f)
     }
 
     private fun syncPetCount() {

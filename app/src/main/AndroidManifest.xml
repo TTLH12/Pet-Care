@@ -11,6 +11,15 @@
     <!-- Quyen camera truoc de nhan dien cu chi tay (chi bat khi nguoi dung chon) -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+
+    <!-- Android 11+: Khai bao queries de mo Zalo / Facebook / Messenger khi nguoi dung ra hieu 1-2-3 ngon -->
+    <queries>
+        <package android:name="com.zing.zalo" />
+        <package android:name="com.facebook.katana" />
+        <package android:name="com.facebook.lite" />
+        <package android:name="com.facebook.orca" />
+        <package android:name="com.facebook.mlite" />
+    </queries>
     <!-- Thong bao trang thai tren Android 13+ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Danh thuc nhe man hinh OLED khi bat tinh nang meo ngoi len ngam -->

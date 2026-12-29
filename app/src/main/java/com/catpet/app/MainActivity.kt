@@ -542,7 +542,7 @@ class MainActivity : Activity() {
         swAutoExplore.setOnCheckedChangeListener { _, isChecked ->
             CatPrefs.setAutoExploreEnabled(this, isChecked)
             if (isChecked) {
-                Toast.makeText(this, "Đã bật tự khám phá (chỉ trong Messenger, Zalo, Facebook & Pets-Care)!", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, "Bé sẽ tự leo lên biểu tượng & khám phá trên màn hình (không tự ý mở app)!", Toast.LENGTH_LONG).show()
             }
         }
         swAutoUpdate.isChecked = CatPrefs.isAutoUpdateEnabled(this)

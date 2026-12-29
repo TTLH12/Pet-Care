@@ -113,6 +113,14 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         PlatformStore.onDispatchRealTap = { tx, ty ->
             handler.post { dispatchRealTap(tx, ty) }
         }
+        PlatformStore.onGlobalAction = { actionId ->
+            handler.post {
+                try {
+                    performGlobalAction(actionId)
+                } catch (_: Exception) {
+                }
+            }
+        }
         updateLockOverlayVisibility()
     }
 
@@ -172,6 +180,7 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         PlatformStore.onPeekStateChanged = null
         PlatformStore.onDispatchMischiefGesture = null
         PlatformStore.onDispatchRealTap = null
+        PlatformStore.onGlobalAction = null
         PlatformStore.isDispatchingGesture = false
         handler.removeCallbacks(scanRunnable)
         hideLockOverlay()
