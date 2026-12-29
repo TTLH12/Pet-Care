@@ -27,6 +27,16 @@ object CatPrefs {
     const val KEY_CAT_COLOR_2 = "cat_color_2"
     const val KEY_ACCESSORY_2 = "cat_accessory_2"
     const val KEY_SPECIES_2 = "pet_species_2"
+    const val KEY_RBX_SKIN = "rbx_skin"
+    const val KEY_RBX_SHIRT = "rbx_shirt"
+    const val KEY_RBX_PANTS = "rbx_pants"
+    const val KEY_RBX_HAIR = "rbx_hair"
+    const val KEY_RBX_FACE = "rbx_face"
+    const val KEY_RBX_SKIN_2 = "rbx_skin_2"
+    const val KEY_RBX_SHIRT_2 = "rbx_shirt_2"
+    const val KEY_RBX_PANTS_2 = "rbx_pants_2"
+    const val KEY_RBX_HAIR_2 = "rbx_hair_2"
+    const val KEY_RBX_FACE_2 = "rbx_face_2"
     const val KEY_THEME = "wallpaper_theme"
     const val KEY_YARN = "show_yarn"
     const val KEY_OVERLAY_RUNNING = "overlay_running"
@@ -69,6 +79,39 @@ object CatPrefs {
     const val SPECIES_DOG = "dog"
     const val SPECIES_BUNNY = "bunny"
     const val SPECIES_BEAN = "bean"
+    const val SPECIES_ROBLOX_CUSTOM = "roblox_custom"
+
+    fun isRobloxSpecies(species: String): Boolean =
+        species == SPECIES_BEAN || species == SPECIES_ROBLOX_CUSTOM
+
+    const val RBX_HAIR_NONE = "none"
+    const val RBX_HAIR_BACON = "bacon"
+    const val RBX_HAIR_SPIKY = "spiky"
+    const val RBX_HAIR_CAP = "cap"
+    const val RBX_HAIR_HOODIE = "hoodie"
+
+    const val RBX_FACE_SMILE = "smile"
+    const val RBX_FACE_COOL = "cool"
+    const val RBX_FACE_WINK = "wink"
+    const val RBX_FACE_SILLY = "silly"
+
+    val RBX_SKIN_YELLOW = Color.parseColor("#F5CD30")
+    val RBX_SKIN_LIGHT = Color.parseColor("#F2C9A0")
+    val RBX_SKIN_TAN = Color.parseColor("#C68642")
+    val RBX_SKIN_GREEN = Color.parseColor("#4EA849")
+    val RBX_SKIN_BLUE = Color.parseColor("#54A8F7")
+
+    val RBX_SHIRT_BLUE = Color.parseColor("#2B6CB0")
+    val RBX_SHIRT_RED = Color.parseColor("#D64045")
+    val RBX_SHIRT_BLACK = Color.parseColor("#232834")
+    val RBX_SHIRT_GREEN = Color.parseColor("#2F855A")
+    val RBX_SHIRT_PURPLE = Color.parseColor("#7C3AED")
+
+    val RBX_PANTS_JEANS = Color.parseColor("#243447")
+    val RBX_PANTS_BLACK = Color.parseColor("#181A20")
+    val RBX_PANTS_KHAKI = Color.parseColor("#B89B72")
+    val RBX_PANTS_NAVY = Color.parseColor("#1E3A5F")
+    val RBX_PANTS_OLIVE = Color.parseColor("#3B5249")
 
     val COLOR_GOLD = Color.parseColor("#FFD43B")
     val COLOR_MINT = Color.parseColor("#63E6BE")
@@ -213,6 +256,46 @@ object CatPrefs {
 
     fun getSpecies2(context: Context): String = prefs(context).getString(KEY_SPECIES_2, SPECIES_BUNNY) ?: SPECIES_BUNNY
     fun setSpecies2(context: Context, species: String) { prefs(context).edit().putString(KEY_SPECIES_2, species).apply() }
+
+    fun getRbxSkin(context: Context, petIndex: Int): Int =
+        if (petIndex == 2) prefs(context).getInt(KEY_RBX_SKIN_2, RBX_SKIN_LIGHT)
+        else prefs(context).getInt(KEY_RBX_SKIN, RBX_SKIN_YELLOW)
+
+    fun setRbxSkin(context: Context, petIndex: Int, color: Int) {
+        prefs(context).edit().putInt(if (petIndex == 2) KEY_RBX_SKIN_2 else KEY_RBX_SKIN, color).apply()
+    }
+
+    fun getRbxShirt(context: Context, petIndex: Int): Int =
+        if (petIndex == 2) prefs(context).getInt(KEY_RBX_SHIRT_2, RBX_SHIRT_RED)
+        else prefs(context).getInt(KEY_RBX_SHIRT, RBX_SHIRT_BLUE)
+
+    fun setRbxShirt(context: Context, petIndex: Int, color: Int) {
+        prefs(context).edit().putInt(if (petIndex == 2) KEY_RBX_SHIRT_2 else KEY_RBX_SHIRT, color).apply()
+    }
+
+    fun getRbxPants(context: Context, petIndex: Int): Int =
+        if (petIndex == 2) prefs(context).getInt(KEY_RBX_PANTS_2, RBX_PANTS_BLACK)
+        else prefs(context).getInt(KEY_RBX_PANTS, RBX_PANTS_JEANS)
+
+    fun setRbxPants(context: Context, petIndex: Int, color: Int) {
+        prefs(context).edit().putInt(if (petIndex == 2) KEY_RBX_PANTS_2 else KEY_RBX_PANTS, color).apply()
+    }
+
+    fun getRbxHair(context: Context, petIndex: Int): String =
+        if (petIndex == 2) (prefs(context).getString(KEY_RBX_HAIR_2, RBX_HAIR_CAP) ?: RBX_HAIR_CAP)
+        else (prefs(context).getString(KEY_RBX_HAIR, RBX_HAIR_BACON) ?: RBX_HAIR_BACON)
+
+    fun setRbxHair(context: Context, petIndex: Int, hair: String) {
+        prefs(context).edit().putString(if (petIndex == 2) KEY_RBX_HAIR_2 else KEY_RBX_HAIR, hair).apply()
+    }
+
+    fun getRbxFace(context: Context, petIndex: Int): String =
+        if (petIndex == 2) (prefs(context).getString(KEY_RBX_FACE_2, RBX_FACE_COOL) ?: RBX_FACE_COOL)
+        else (prefs(context).getString(KEY_RBX_FACE, RBX_FACE_SMILE) ?: RBX_FACE_SMILE)
+
+    fun setRbxFace(context: Context, petIndex: Int, face: String) {
+        prefs(context).edit().putString(if (petIndex == 2) KEY_RBX_FACE_2 else KEY_RBX_FACE, face).apply()
+    }
 
     fun isAiEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_AI_ENABLED, true)
     fun setAiEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_AI_ENABLED, v).apply() }

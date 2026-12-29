@@ -70,6 +70,12 @@ class CatPeekActivity : Activity(), Choreographer.FrameCallback {
         renderer.bodyColor = CatPrefs.getCatColor(this)
         renderer.species = CatPrefs.getSpecies(this)
         renderer.accessory = CatPrefs.getAccessory(this)
+        renderer.rbxSkinColor = CatPrefs.getRbxSkin(this, 1)
+        renderer.rbxShirtColor = CatPrefs.getRbxShirt(this, 1)
+        renderer.rbxPantsColor = CatPrefs.getRbxPants(this, 1)
+        renderer.rbxHairStyle = CatPrefs.getRbxHair(this, 1)
+        renderer.rbxFaceStyle = CatPrefs.getRbxFace(this, 1)
+        engine.isHumanoid = CatPrefs.isRobloxSpecies(renderer.species)
         engine.allowRoamingY = false
         engine.yarnEnabled = false
 
@@ -77,6 +83,12 @@ class CatPeekActivity : Activity(), Choreographer.FrameCallback {
         renderer2.bodyColor = CatPrefs.getCatColor2(this)
         renderer2.species = CatPrefs.getSpecies2(this)
         renderer2.accessory = CatPrefs.getAccessory2(this)
+        renderer2.rbxSkinColor = CatPrefs.getRbxSkin(this, 2)
+        renderer2.rbxShirtColor = CatPrefs.getRbxShirt(this, 2)
+        renderer2.rbxPantsColor = CatPrefs.getRbxPants(this, 2)
+        renderer2.rbxHairStyle = CatPrefs.getRbxHair(this, 2)
+        renderer2.rbxFaceStyle = CatPrefs.getRbxFace(this, 2)
+        engine2.isHumanoid = CatPrefs.isRobloxSpecies(renderer2.species)
         engine2.allowRoamingY = false
         engine2.yarnEnabled = false
 

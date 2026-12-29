@@ -68,6 +68,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
     private var socialStartedMs = 0L
     private var lastAiCommentMs = 0L
     private var nextMischiefMs = 0L
+    private var nextRobloxReadMs = 0L
 
     private var overlayView: OverlayCatView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -135,7 +136,11 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             CatPrefs.KEY_EYE_COLOR -> renderer.eyeColor = CatPrefs.getEyeColor(this)
             CatPrefs.KEY_CAT_COLOR -> renderer.bodyColor = CatPrefs.getCatColor(this)
             CatPrefs.KEY_ACCESSORY -> renderer.accessory = CatPrefs.getAccessory(this)
-            CatPrefs.KEY_SPECIES -> renderer.species = CatPrefs.getSpecies(this)
+            CatPrefs.KEY_SPECIES -> {
+                renderer.species = CatPrefs.getSpecies(this)
+                engine.isHumanoid = CatPrefs.isRobloxSpecies(renderer.species)
+            }
+            CatPrefs.KEY_RBX_SKIN, CatPrefs.KEY_RBX_SHIRT, CatPrefs.KEY_RBX_PANTS, CatPrefs.KEY_RBX_HAIR, CatPrefs.KEY_RBX_FACE -> applyPet1RobloxAppearance()
             CatPrefs.KEY_EMOTES -> {
                 val em = CatPrefs.isEmotesEnabled(this)
                 engine.emotesEnabled = em
@@ -147,9 +152,8 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                 engine2.speedMultiplier = sp
             }
             CatPrefs.KEY_PET_COUNT -> syncPetCount()
-            CatPrefs.KEY_CAT_COLOR -> renderer.bodyColor = CatPrefs.getCatColor(this)
-            CatPrefs.KEY_SPECIES -> renderer.species = CatPrefs.getSpecies(this)
-            CatPrefs.KEY_EYE_COLOR_2, CatPrefs.KEY_CAT_COLOR_2, CatPrefs.KEY_SPECIES_2, CatPrefs.KEY_ACCESSORY_2 -> applyPartnerAppearance()
+            CatPrefs.KEY_EYE_COLOR_2, CatPrefs.KEY_CAT_COLOR_2, CatPrefs.KEY_SPECIES_2, CatPrefs.KEY_ACCESSORY_2,
+            CatPrefs.KEY_RBX_SKIN_2, CatPrefs.KEY_RBX_SHIRT_2, CatPrefs.KEY_RBX_PANTS_2, CatPrefs.KEY_RBX_HAIR_2, CatPrefs.KEY_RBX_FACE_2 -> applyPartnerAppearance()
             CatPrefs.KEY_SIZE, CatPrefs.KEY_INTERACTIVE -> rebuildOverlayWindow()
         }
     }
@@ -189,6 +193,8 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         renderer.bodyColor = CatPrefs.getCatColor(this)
         renderer.accessory = CatPrefs.getAccessory(this)
         renderer.species = CatPrefs.getSpecies(this)
+        engine.isHumanoid = CatPrefs.isRobloxSpecies(renderer.species)
+        applyPet1RobloxAppearance()
         engine.emotesEnabled = CatPrefs.isEmotesEnabled(this)
         engine.speedMultiplier = CatPrefs.getSpeed(this)
         engine.yarnEnabled = false
@@ -469,6 +475,38 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         }
         engine.step(dt)
 
+        // Danh rieng cho nhan vat Roblox: doc van ban dang hien thi tren man hinh va phan ung nhu nguoi binh thuong!
+        // Thu cung (Meo / Cho / Tho) KHONG chay khoi nay -> giu nguyen 100% ban nang dong vat!
+        val hasRobloxPet = engine.isHumanoid || (petCount >= 2 && engine2.isHumanoid)
+        if (hasRobloxPet &&
+            CatPrefs.isScreenAwareEnabled(this) &&
+            PlatformStore.serviceConnected &&
+            PlatformStore.activeAppSafeForAi &&
+            !imeOpen &&
+            PlatformStore.activeAppPackage != packageName
+        ) {
+            if (nextRobloxReadMs == 0L) {
+                nextRobloxReadMs = nowUp + peekRng.nextLong(9_000L, 16_000L)
+            }
+            if (nowUp >= nextRobloxReadMs && socialInitiator == 0 && !PlatformStore.isDispatchingGesture) {
+                val rbxList = ArrayList<CatEngine>(2).apply {
+                    if (engine.isHumanoid) add(engine)
+                    if (petCount >= 2 && engine2.isHumanoid) add(engine2)
+                }
+                val chosenRbx = rbxList[peekRng.nextInt(rbxList.size)]
+                val busy = chosenRbx.state in listOf(CatState.HELD, CatState.FALL, CatState.DANCE_MUSIC, CatState.PUSH_UI, CatState.HUMAN_READ)
+                val textItem = RobloxHumanBrain.pickInterestingText(PlatformStore.screenTexts)
+                if (!busy && textItem != null) {
+                    RobloxHumanBrain.generateHumanReaction(this, textItem, PlatformStore.activeAppName) { reply ->
+                        chosenRbx.startReadScreenText(textItem.centerX, textItem.centerY, reply)
+                    }
+                    nextRobloxReadMs = nowUp + peekRng.nextLong(20_000L, 42_000L)
+                } else {
+                    nextRobloxReadMs = nowUp + 7_000L
+                }
+            }
+        }
+
         // Huong A: Thu cung tu chay toi day / vuot man hinh that bang Accessibility dispatchGesture (co tu dong tranh app ngan hang, game & ban phim!)
         if (CatPrefs.isRealMischiefEnabled(this) &&
             PlatformStore.serviceConnected &&
@@ -633,11 +671,25 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         }
     }
 
+    private fun applyPet1RobloxAppearance() {
+        renderer.rbxSkinColor = CatPrefs.getRbxSkin(this, 1)
+        renderer.rbxShirtColor = CatPrefs.getRbxShirt(this, 1)
+        renderer.rbxPantsColor = CatPrefs.getRbxPants(this, 1)
+        renderer.rbxHairStyle = CatPrefs.getRbxHair(this, 1)
+        renderer.rbxFaceStyle = CatPrefs.getRbxFace(this, 1)
+    }
+
     private fun applyPartnerAppearance() {
         renderer2.bodyColor = CatPrefs.getCatColor2(this)
         renderer2.eyeColor = CatPrefs.getEyeColor2(this)
         renderer2.species = CatPrefs.getSpecies2(this)
         renderer2.accessory = CatPrefs.getAccessory2(this)
+        renderer2.rbxSkinColor = CatPrefs.getRbxSkin(this, 2)
+        renderer2.rbxShirtColor = CatPrefs.getRbxShirt(this, 2)
+        renderer2.rbxPantsColor = CatPrefs.getRbxPants(this, 2)
+        renderer2.rbxHairStyle = CatPrefs.getRbxHair(this, 2)
+        renderer2.rbxFaceStyle = CatPrefs.getRbxFace(this, 2)
+        engine2.isHumanoid = CatPrefs.isRobloxSpecies(renderer2.species)
         engine2.emotesEnabled = CatPrefs.isEmotesEnabled(this)
         engine2.speedMultiplier = CatPrefs.getSpeed(this) * 0.94f
     }

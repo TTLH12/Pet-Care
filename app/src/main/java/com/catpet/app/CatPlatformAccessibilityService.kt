@@ -203,6 +203,12 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         lockRenderer.bodyColor = CatPrefs.getCatColor(this)
         lockRenderer.accessory = CatPrefs.getAccessory(this)
         lockRenderer.species = CatPrefs.getSpecies(this)
+        lockRenderer.rbxSkinColor = CatPrefs.getRbxSkin(this, 1)
+        lockRenderer.rbxShirtColor = CatPrefs.getRbxShirt(this, 1)
+        lockRenderer.rbxPantsColor = CatPrefs.getRbxPants(this, 1)
+        lockRenderer.rbxHairStyle = CatPrefs.getRbxHair(this, 1)
+        lockRenderer.rbxFaceStyle = CatPrefs.getRbxFace(this, 1)
+        lockEngine.isHumanoid = CatPrefs.isRobloxSpecies(lockRenderer.species)
         lockEngine.emotesEnabled = CatPrefs.isEmotesEnabled(this)
         lockEngine.speedMultiplier = CatPrefs.getSpeed(this)
         lockEngine.allowRoamingY = true
@@ -220,6 +226,12 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         lockRenderer2.bodyColor = CatPrefs.getCatColor2(this)
         lockRenderer2.accessory = CatPrefs.getAccessory2(this)
         lockRenderer2.species = CatPrefs.getSpecies2(this)
+        lockRenderer2.rbxSkinColor = CatPrefs.getRbxSkin(this, 2)
+        lockRenderer2.rbxShirtColor = CatPrefs.getRbxShirt(this, 2)
+        lockRenderer2.rbxPantsColor = CatPrefs.getRbxPants(this, 2)
+        lockRenderer2.rbxHairStyle = CatPrefs.getRbxHair(this, 2)
+        lockRenderer2.rbxFaceStyle = CatPrefs.getRbxFace(this, 2)
+        lockEngine2.isHumanoid = CatPrefs.isRobloxSpecies(lockRenderer2.species)
         lockEngine2.emotesEnabled = CatPrefs.isEmotesEnabled(this)
         lockEngine2.speedMultiplier = CatPrefs.getSpeed(this) * 0.94f
         lockEngine2.allowRoamingY = true
@@ -541,6 +553,7 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
 
         val found = ArrayList<PlatformLedge>(16)
         val mischiefFound = ArrayList<MischiefTarget>(8)
+        val textFound = ArrayList<ScreenTextItem>(8)
         val rect = Rect()
 
         var imeTop = Float.MAX_VALUE
@@ -645,8 +658,15 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         if (screenAwareOn && PlatformStore.activeAppSafeForAi) {
             val activeRoot = try { rootInActiveWindow } catch (_: Exception) { null }
             PlatformStore.activeScreenSnippet = extractShortSnippet(activeRoot)
+            // Quet cac doan van ban hien thi kem toa do de nhan vat Roblox doc & phan ung nhu nguoi that!
+            if (activeRoot != null && activePkg != packageName) {
+                collectScreenTexts(activeRoot, rect, sw, sh, depth = 0, out = textFound)
+            }
+            PlatformStore.screenTexts = textFound
+            if (textFound.isNotEmpty()) PlatformStore.screenTextUpdatedMs = System.currentTimeMillis()
         } else {
             PlatformStore.activeScreenSnippet = ""
+            PlatformStore.screenTexts = emptyList()
         }
         if (keywordHit.isNotEmpty()) {
             lastKeywordEmoteMs = System.currentTimeMillis()
@@ -868,6 +888,33 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
             }
         }
         return ""
+    }
+
+    private fun collectScreenTexts(
+        node: AccessibilityNodeInfo?,
+        rect: Rect,
+        sw: Float,
+        sh: Float,
+        depth: Int,
+        out: MutableList<ScreenTextItem>
+    ) {
+        if (node == null || depth > 5 || out.size >= 8) return
+        if (!node.isVisibleToUser || node.isPassword) return
+
+        val txt = node.text?.toString()?.trim().orEmpty()
+        if (txt.length in 5..75 && !txt.any { it.isDigit() && txt.count(Char::isDigit) >= 8 }) {
+            node.getBoundsInScreen(rect)
+            if (rect.width() > 40 && rect.height() > 16 && rect.top > sh * 0.08f && rect.bottom < sh * 0.88f) {
+                if (out.none { it.text == txt }) {
+                    out.add(ScreenTextItem(txt, rect.exactCenterX().coerceIn(40f, sw - 40f), rect.exactCenterY().coerceIn(sh * 0.12f, sh * 0.82f)))
+                }
+            }
+        }
+        val limit = node.childCount.coerceAtMost(8)
+        for (i in 0 until limit) {
+            val child = try { node.getChild(i) } catch (_: Exception) { null }
+            if (child != null) collectScreenTexts(child, rect, sw, sh, depth + 1, out)
+        }
     }
 
     private fun extractShortSnippet(node: AccessibilityNodeInfo?, depth: Int = 0): String {

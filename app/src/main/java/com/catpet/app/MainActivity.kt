@@ -53,6 +53,12 @@ class MainActivity : Activity() {
     private lateinit var btnEditPet2: Button
     private var editingPet = 1
     private lateinit var speciesButtons: List<Pair<Button, String>>
+    private lateinit var layoutRobloxCustomizer: android.view.View
+    private lateinit var rbxSkinButtons: List<Pair<Button, Int>>
+    private lateinit var rbxShirtButtons: List<Pair<Button, Int>>
+    private lateinit var rbxPantsButtons: List<Pair<Button, Int>>
+    private lateinit var rbxHairButtons: List<Pair<Button, String>>
+    private lateinit var rbxFaceButtons: List<Pair<Button, String>>
     private lateinit var accButtons: List<Pair<Button, String>>
     private lateinit var swMusicDance: Switch
     private lateinit var swCareEnabled: Switch
@@ -135,7 +141,43 @@ class MainActivity : Activity() {
             findViewById<Button>(R.id.btnSpeciesCat) to CatPrefs.SPECIES_CAT,
             findViewById<Button>(R.id.btnSpeciesDog) to CatPrefs.SPECIES_DOG,
             findViewById<Button>(R.id.btnSpeciesBunny) to CatPrefs.SPECIES_BUNNY,
-            findViewById<Button>(R.id.btnSpeciesBean) to CatPrefs.SPECIES_BEAN
+            findViewById<Button>(R.id.btnSpeciesBean) to CatPrefs.SPECIES_BEAN,
+            findViewById<Button>(R.id.btnSpeciesRobloxCustom) to CatPrefs.SPECIES_ROBLOX_CUSTOM
+        )
+        layoutRobloxCustomizer = findViewById(R.id.layoutRobloxCustomizer)
+        rbxSkinButtons = listOf(
+            findViewById<Button>(R.id.btnRbxSkinYellow) to CatPrefs.RBX_SKIN_YELLOW,
+            findViewById<Button>(R.id.btnRbxSkinLight) to CatPrefs.RBX_SKIN_LIGHT,
+            findViewById<Button>(R.id.btnRbxSkinTan) to CatPrefs.RBX_SKIN_TAN,
+            findViewById<Button>(R.id.btnRbxSkinGreen) to CatPrefs.RBX_SKIN_GREEN,
+            findViewById<Button>(R.id.btnRbxSkinBlue) to CatPrefs.RBX_SKIN_BLUE
+        )
+        rbxShirtButtons = listOf(
+            findViewById<Button>(R.id.btnRbxShirtBlue) to CatPrefs.RBX_SHIRT_BLUE,
+            findViewById<Button>(R.id.btnRbxShirtRed) to CatPrefs.RBX_SHIRT_RED,
+            findViewById<Button>(R.id.btnRbxShirtBlack) to CatPrefs.RBX_SHIRT_BLACK,
+            findViewById<Button>(R.id.btnRbxShirtGreen) to CatPrefs.RBX_SHIRT_GREEN,
+            findViewById<Button>(R.id.btnRbxShirtPurple) to CatPrefs.RBX_SHIRT_PURPLE
+        )
+        rbxPantsButtons = listOf(
+            findViewById<Button>(R.id.btnRbxPantsJeans) to CatPrefs.RBX_PANTS_JEANS,
+            findViewById<Button>(R.id.btnRbxPantsBlack) to CatPrefs.RBX_PANTS_BLACK,
+            findViewById<Button>(R.id.btnRbxPantsKhaki) to CatPrefs.RBX_PANTS_KHAKI,
+            findViewById<Button>(R.id.btnRbxPantsNavy) to CatPrefs.RBX_PANTS_NAVY,
+            findViewById<Button>(R.id.btnRbxPantsOlive) to CatPrefs.RBX_PANTS_OLIVE
+        )
+        rbxHairButtons = listOf(
+            findViewById<Button>(R.id.btnRbxHairNone) to CatPrefs.RBX_HAIR_NONE,
+            findViewById<Button>(R.id.btnRbxHairBacon) to CatPrefs.RBX_HAIR_BACON,
+            findViewById<Button>(R.id.btnRbxHairSpiky) to CatPrefs.RBX_HAIR_SPIKY,
+            findViewById<Button>(R.id.btnRbxHairCap) to CatPrefs.RBX_HAIR_CAP,
+            findViewById<Button>(R.id.btnRbxHairHoodie) to CatPrefs.RBX_HAIR_HOODIE
+        )
+        rbxFaceButtons = listOf(
+            findViewById<Button>(R.id.btnRbxFaceSmile) to CatPrefs.RBX_FACE_SMILE,
+            findViewById<Button>(R.id.btnRbxFaceCool) to CatPrefs.RBX_FACE_COOL,
+            findViewById<Button>(R.id.btnRbxFaceWink) to CatPrefs.RBX_FACE_WINK,
+            findViewById<Button>(R.id.btnRbxFaceSilly) to CatPrefs.RBX_FACE_SILLY
         )
         accButtons = listOf(
             findViewById<Button>(R.id.btnAccNone) to CatPrefs.ACC_NONE,
@@ -379,6 +421,41 @@ class MainActivity : Activity() {
                 highlightSelections()
             }
         }
+        rbxSkinButtons.forEach { (btn, color) ->
+            btn.setOnClickListener {
+                CatPrefs.setRbxSkin(this, editingPet, color)
+                catPreview.refreshSettings()
+                highlightSelections()
+            }
+        }
+        rbxShirtButtons.forEach { (btn, color) ->
+            btn.setOnClickListener {
+                CatPrefs.setRbxShirt(this, editingPet, color)
+                catPreview.refreshSettings()
+                highlightSelections()
+            }
+        }
+        rbxPantsButtons.forEach { (btn, color) ->
+            btn.setOnClickListener {
+                CatPrefs.setRbxPants(this, editingPet, color)
+                catPreview.refreshSettings()
+                highlightSelections()
+            }
+        }
+        rbxHairButtons.forEach { (btn, hair) ->
+            btn.setOnClickListener {
+                CatPrefs.setRbxHair(this, editingPet, hair)
+                catPreview.refreshSettings()
+                highlightSelections()
+            }
+        }
+        rbxFaceButtons.forEach { (btn, face) ->
+            btn.setOnClickListener {
+                CatPrefs.setRbxFace(this, editingPet, face)
+                catPreview.refreshSettings()
+                highlightSelections()
+            }
+        }
         accButtons.forEach { (btn, acc) ->
             btn.setOnClickListener {
                 if (editingPet == 2) CatPrefs.setAccessory2(this, acc) else CatPrefs.setAccessory(this, acc)
@@ -601,6 +678,17 @@ class MainActivity : Activity() {
         speciesButtons.forEach { (btn, sp) ->
             btn.setBackgroundResource(if (sp == currentSpecies) R.drawable.bg_chip_active else R.drawable.bg_chip)
         }
+        layoutRobloxCustomizer.visibility = if (currentSpecies == CatPrefs.SPECIES_ROBLOX_CUSTOM) android.view.View.VISIBLE else android.view.View.GONE
+        val curSkin = CatPrefs.getRbxSkin(this, editingPet)
+        rbxSkinButtons.forEach { (btn, c) -> btn.setBackgroundResource(if (c == curSkin) R.drawable.bg_chip_active else R.drawable.bg_chip) }
+        val curShirt = CatPrefs.getRbxShirt(this, editingPet)
+        rbxShirtButtons.forEach { (btn, c) -> btn.setBackgroundResource(if (c == curShirt) R.drawable.bg_chip_active else R.drawable.bg_chip) }
+        val curPants = CatPrefs.getRbxPants(this, editingPet)
+        rbxPantsButtons.forEach { (btn, c) -> btn.setBackgroundResource(if (c == curPants) R.drawable.bg_chip_active else R.drawable.bg_chip) }
+        val curHair = CatPrefs.getRbxHair(this, editingPet)
+        rbxHairButtons.forEach { (btn, h) -> btn.setBackgroundResource(if (h == curHair) R.drawable.bg_chip_active else R.drawable.bg_chip) }
+        val curFace = CatPrefs.getRbxFace(this, editingPet)
+        rbxFaceButtons.forEach { (btn, f) -> btn.setBackgroundResource(if (f == curFace) R.drawable.bg_chip_active else R.drawable.bg_chip) }
         val currentAcc = if (editingPet == 2) CatPrefs.getAccessory2(this) else CatPrefs.getAccessory(this)
         accButtons.forEach { (btn, acc) ->
             btn.setBackgroundResource(if (acc == currentAcc) R.drawable.bg_chip_active else R.drawable.bg_chip)

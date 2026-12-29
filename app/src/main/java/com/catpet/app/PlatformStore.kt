@@ -36,6 +36,15 @@ data class MischiefTarget(
 )
 
 /**
+ * Mot doan van ban hien thi tren man hinh kem toa do de nhan vat Roblox chay toi doc va phan ung nhu nguoi that.
+ */
+data class ScreenTextItem(
+    val text: String,
+    val centerX: Float,
+    val centerY: Float
+)
+
+/**
  * Kho luu nhe cac be mat UI tren man hinh theo thoi gian thuc, chia se giua AccessibilityService va CatOverlayService.
  */
 object PlatformStore {
@@ -108,6 +117,12 @@ object PlatformStore {
 
     @Volatile
     var mischiefTargets: List<MischiefTarget> = emptyList()
+
+    @Volatile
+    var screenTexts: List<ScreenTextItem> = emptyList()
+
+    @Volatile
+    var screenTextUpdatedMs: Long = 0L
 
     @Volatile
     var isDispatchingGesture: Boolean = false

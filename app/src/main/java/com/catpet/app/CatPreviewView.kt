@@ -60,6 +60,12 @@ class CatPreviewView @JvmOverloads constructor(
             renderer.accessory = CatPrefs.getAccessory(context)
             renderer.species = CatPrefs.getSpecies(context)
         }
+        renderer.rbxSkinColor = CatPrefs.getRbxSkin(context, editingPetIndex)
+        renderer.rbxShirtColor = CatPrefs.getRbxShirt(context, editingPetIndex)
+        renderer.rbxPantsColor = CatPrefs.getRbxPants(context, editingPetIndex)
+        renderer.rbxHairStyle = CatPrefs.getRbxHair(context, editingPetIndex)
+        renderer.rbxFaceStyle = CatPrefs.getRbxFace(context, editingPetIndex)
+        engine.isHumanoid = CatPrefs.isRobloxSpecies(renderer.species)
         engine.emotesEnabled = CatPrefs.isEmotesEnabled(context)
         engine.speedMultiplier = CatPrefs.getSpeed(context)
         engine.configureBounds(width.coerceAtLeast(300).toFloat(), height.coerceAtLeast(220).toFloat(), density, CatPrefs.getScale(context) * 1.15f)

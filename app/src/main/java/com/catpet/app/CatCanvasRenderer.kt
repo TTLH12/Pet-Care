@@ -39,6 +39,18 @@ class CatCanvasRenderer {
 
     var accessory: String = CatPrefs.ACC_NONE
     var species: String = CatPrefs.SPECIES_CAT
+    var rbxSkinColor: Int = CatPrefs.RBX_SKIN_YELLOW
+    var rbxShirtColor: Int = CatPrefs.RBX_SHIRT_BLUE
+    var rbxPantsColor: Int = CatPrefs.RBX_PANTS_JEANS
+    var rbxHairStyle: String = CatPrefs.RBX_HAIR_BACON
+    var rbxFaceStyle: String = CatPrefs.RBX_FACE_SMILE
+
+    private fun shadeColor(color: Int, factor: Float): Int {
+        val r = (Color.red(color) * factor).toInt().coerceIn(0, 255)
+        val g = (Color.green(color) * factor).toInt().coerceIn(0, 255)
+        val b = (Color.blue(color) * factor).toInt().coerceIn(0, 255)
+        return Color.argb(Color.alpha(color), r, g, b)
+    }
 
     var bodyColor: Int = Color.parseColor("#131318")
         set(value) {
@@ -126,7 +138,7 @@ class CatCanvasRenderer {
         drawOriginY: Float = engine.y,
         showGroundShadow: Boolean = true
     ) {
-        if (species == CatPrefs.SPECIES_BEAN) {
+        if (CatPrefs.isRobloxSpecies(species)) {
             drawGreenBeanCharacter(canvas, engine, drawOriginX, drawOriginY, showGroundShadow)
             return
         }
@@ -358,22 +370,33 @@ class CatCanvasRenderer {
         val stride = 7.0f * engine.gaitAmp * (if (yaw >= 0f) 1f else -1f)
         val lift = 5.0f * engine.gaitAmp
 
-        val greenHi = Color.parseColor("#5BB854")
-        val greenMid = Color.parseColor("#3E923B")
-        val greenDark = Color.parseColor("#276825")
+        val isCustomRbx = species == CatPrefs.SPECIES_ROBLOX_CUSTOM
+        val skinMid = if (isCustomRbx) rbxSkinColor else Color.parseColor("#3E923B")
+        val skinHi = if (isCustomRbx) shadeColor(rbxSkinColor, 1.16f) else Color.parseColor("#5BB854")
+        val skinDark = if (isCustomRbx) shadeColor(rbxSkinColor, 0.78f) else Color.parseColor("#276825")
+        val shirtMid = if (isCustomRbx) rbxShirtColor else skinMid
+        val shirtHi = if (isCustomRbx) shadeColor(rbxShirtColor, 1.18f) else skinHi
+        val shirtDark = if (isCustomRbx) shadeColor(rbxShirtColor, 0.74f) else skinDark
+        val pantsMid = if (isCustomRbx) rbxPantsColor else skinMid
+        val pantsHi = if (isCustomRbx) shadeColor(rbxPantsColor, 1.18f) else skinHi
+        val pantsDark = if (isCustomRbx) shadeColor(rbxPantsColor, 0.72f) else skinDark
+
         val hoodOlive = Color.parseColor("#4C563E")
         val hoodDark = Color.parseColor("#2D3424")
         val hoodRecess = Color.parseColor("#131712")
         val trimGold = Color.parseColor("#E6C838")
         val trimPattern = Color.parseColor("#353C22")
 
-        // Tinh goc/vi tri 2 chan & 2 tay
+        // Tinh goc/vi tri 2 chan & 2 tay (ho tro them cu chi nguoi that: vay tay chao, doc chu & chi tay!)
+        val wave = engine.waveBlend
+        val read = engine.readBlend
         val lLegSwing = if (held > 0.1f) sin(engine.totalTime * 5.6f) * 3.0f * held else -cos(phase) * stride
         val rLegSwing = if (held > 0.1f) -sin(engine.totalTime * 5.6f) * 3.0f * held else -cos(phase + Math.PI.toFloat()) * stride
         val lLegLift = if (held > 0.1f) 0f else max(0f, sin(phase)) * lift
         val rLegLift = if (held > 0.1f) 0f else max(0f, sin(phase + Math.PI.toFloat())) * lift
 
         val lArmRaise = when {
+            read > 0.2f -> -16.5f * read // Tay trai dua len cam suy nghi khi doc chu!
             engine.pushBlend > 0.15f -> -13.5f + sin(engine.pushPhase * 2.2f) * 2.5f
             engine.tapBlend > 0.1f || engine.swatBlend > 0.1f -> -16f - sin(engine.swatPhase) * 6f
             dance > 0.2f -> -9f + sin(engine.totalTime * 7.8f) * 5.5f
@@ -381,11 +404,14 @@ class CatCanvasRenderer {
             else -> sin(phase) * 5.5f * engine.gaitAmp
         }
         val rArmRaise = when {
+            wave > 0.2f -> -32.0f * wave + sin(engine.wavePhase) * 4.0f * wave // Gio cao tay phai vay chao!
+            read > 0.2f -> -12.0f * read + sin(engine.totalTime * 3.5f) * 1.6f // Chi tay ve phia van ban!
             engine.pushBlend > 0.15f -> -13.5f - sin(engine.pushPhase * 2.2f) * 2.5f
             dance > 0.2f -> -9f - sin(engine.totalTime * 7.8f) * 5.5f
             held > 0.1f -> -14f - sin(engine.totalTime * 6f) * 3f
             else -> -sin(phase) * 5.5f * engine.gaitAmp
         }
+        val rWaveSwingX = if (wave > 0.2f) sin(engine.wavePhase) * 6.5f * wave else 0f
 
         fun drawSculptedLeg(side: Float, swingX: Float, liftY: Float, paint: Paint, isOutline: Boolean) {
             val topX = cx + side * 6.8f
@@ -393,7 +419,7 @@ class CatCanvasRenderer {
             val botY = if (held > 0.1f) pelvisY + 23.0f else (-2.5f - liftY)
             val pad = if (isOutline) (paint.strokeWidth * 0.5f) else 0f
 
-            // Ong chan day dang tru
+            // Ong chan day dang tru R15
             tmpPath.reset()
             tmpPath.moveTo(topX - 5.6f - pad, pelvisY - 1.5f)
             tmpPath.lineTo(topX + 5.6f + pad, pelvisY - 1.5f)
@@ -407,17 +433,18 @@ class CatCanvasRenderer {
             canvas.drawRoundRect(tmpRect, 4.4f + pad, 4.4f + pad, paint)
         }
 
-        fun drawSculptedArm(side: Float, raiseY: Float, paint: Paint, isOutline: Boolean) {
+        fun drawSculptedArm(side: Float, raiseY: Float, paint: Paint, isOutline: Boolean, sleeveColor: Int? = null, handColor: Int? = null) {
             val shX = cx + side * 13.8f
             val shY = shoulderY + 3.2f
-            val elX = cx + side * 19.6f
+            val extraX = if (side > 0f) rWaveSwingX else 0f
+            val elX = cx + side * 19.6f + extraX * 0.45f
             val elY = shoulderY + 13.2f + raiseY * 0.45f
-            val haX = cx + side * 21.8f
+            val haX = cx + side * 21.8f + extraX
             val haY = shoulderY + 23.5f + raiseY
             val pad = if (isOutline) (paint.strokeWidth * 0.5f) else 0f
 
             // Bap tay cong tu nhien tu vai -> khuyu -> co tay
-            tailStrokePaint.color = paint.color
+            tailStrokePaint.color = sleeveColor ?: paint.color
             tailStrokePaint.strokeCap = Paint.Cap.ROUND
             tailStrokePaint.strokeJoin = Paint.Join.ROUND
             tailStrokePaint.strokeWidth = 8.4f + pad * 2f
@@ -427,14 +454,14 @@ class CatCanvasRenderer {
             canvas.drawPath(tmpPath, tailStrokePaint)
 
             // Ban tay Roblox mo cong vao trong (ngon cai + long ban tay)
-            tailStrokePaint.strokeWidth = 4.6f + pad * 2f
-            canvas.drawLine(haX, haY, haX - side * 3.6f, haY + 4.4f, tailStrokePaint)
-            canvas.drawLine(haX + side * 0.8f, haY + 0.5f, haX + side * 1.4f, haY + 5.6f, tailStrokePaint)
+            tailStrokePaint.color = handColor ?: paint.color
+            tailStrokePaint.strokeWidth = 4.8f + pad * 2f
+            canvas.drawLine(haX, haY, haX - side * 3.6f, haY + 4.2f, tailStrokePaint)
+            canvas.drawLine(haX + side * 0.8f, haY + 0.5f, haX + side * 1.4f, haY + 5.4f, tailStrokePaint)
         }
 
         fun drawSculptedTorso(paint: Paint, isOutline: Boolean) {
             val pad = if (isOutline) (paint.strokeWidth * 0.5f) else 0f
-            // Than Roblox vai rong, eo hoi thon, gau ao hoi xoe nhe
             tmpPath.reset()
             tmpPath.moveTo(cx - 13.8f - pad, shoulderY - pad)
             tmpPath.lineTo(cx + 13.8f + pad, shoulderY - pad)
@@ -449,16 +476,27 @@ class CatCanvasRenderer {
             canvas.drawRoundRect(tmpRect, 3.0f, 3.0f, paint)
         }
 
-        fun drawHoodSilhouette(paint: Paint, isOutline: Boolean) {
+        fun drawHeadSilhouette(paint: Paint, isOutline: Boolean) {
             val pad = if (isOutline) (paint.strokeWidth * 0.5f) else 0f
-            // Vom mu trum dau hoi bau 2 ben & 2 goc co ao gap day o duoi!
-            tmpRect.set(headX - 15.8f - pad, headCenterY - 15.6f - pad, headX + 15.8f + pad, headCenterY + 13.8f + pad)
-            canvas.drawRoundRect(tmpRect, 12.6f + pad, 13.0f + pad, paint)
-            // 2 goc co mu trum xoe nhe hai ben vai
-            tmpRect.set(headX - 15.2f - pad, headCenterY + 6.0f, headX - 5.0f, headCenterY + 14.8f + pad)
-            canvas.drawRoundRect(tmpRect, 4.5f, 4.5f, paint)
-            tmpRect.set(headX + 5.0f, headCenterY + 6.0f, headX + 15.2f + pad, headCenterY + 14.8f + pad)
-            canvas.drawRoundRect(tmpRect, 4.5f, 4.5f, paint)
+            if (!isCustomRbx || rbxHairStyle == CatPrefs.RBX_HAIR_HOODIE) {
+                tmpRect.set(headX - 15.8f - pad, headCenterY - 15.6f - pad, headX + 15.8f + pad, headCenterY + 13.8f + pad)
+                canvas.drawRoundRect(tmpRect, 12.6f + pad, 13.0f + pad, paint)
+                tmpRect.set(headX - 15.2f - pad, headCenterY + 6.0f, headX - 5.0f, headCenterY + 14.8f + pad)
+                canvas.drawRoundRect(tmpRect, 4.5f, 4.5f, paint)
+                tmpRect.set(headX + 5.0f, headCenterY + 6.0f, headX + 15.2f + pad, headCenterY + 14.8f + pad)
+                canvas.drawRoundRect(tmpRect, 4.5f, 4.5f, paint)
+            } else {
+                // Dau Roblox R6/R15 chuan + phom toc/mu
+                tmpRect.set(headX - 11.4f - pad, headCenterY - 12.6f - pad, headX + 11.4f + pad, headCenterY + 11.2f + pad)
+                canvas.drawRoundRect(tmpRect, 6.8f + pad, 6.8f + pad, paint)
+                if (rbxHairStyle == CatPrefs.RBX_HAIR_BACON || rbxHairStyle == CatPrefs.RBX_HAIR_SPIKY) {
+                    tmpRect.set(headX - 13.2f - pad, headCenterY - 16.0f - pad, headX + 13.2f + pad, headCenterY - 3.0f)
+                    canvas.drawRoundRect(tmpRect, 7.0f + pad, 6.0f + pad, paint)
+                } else if (rbxHairStyle == CatPrefs.RBX_HAIR_CAP) {
+                    tmpRect.set(headX - 13.0f - pad, headCenterY - 15.8f - pad, headX + 14.8f + pad, headCenterY - 5.5f)
+                    canvas.drawRoundRect(tmpRect, 7.2f + pad, 6.0f + pad, paint)
+                }
+            }
         }
 
         fun drawAllParts(paint: Paint, isOutline: Boolean) {
@@ -467,7 +505,7 @@ class CatCanvasRenderer {
             drawSculptedArm(-1f, lArmRaise, paint, isOutline)
             drawSculptedArm(1f, rArmRaise, paint, isOutline)
             drawSculptedTorso(paint, isOutline)
-            drawHoodSilhouette(paint, isOutline)
+            drawHeadSilhouette(paint, isOutline)
         }
 
         // PASS 0: Bong sau vien sticker
@@ -482,122 +520,232 @@ class CatCanvasRenderer {
         whitePaint.strokeWidth = (outlinePx / u) * 2f
         drawAllParts(whitePaint, true)
 
-        // PASS 2: Lop xanh la chinh + tao khoi 3D mem mai y nhu hinh!
+        // PASS 2: To mau tung bo phan (Quan, Ao, Tay/Ban tay, Khoi 3D)
         detailPaint.style = Paint.Style.FILL
         detailPaint.alpha = 255
-        detailPaint.color = greenMid
-        drawAllParts(detailPaint, false)
+        detailPaint.color = pantsMid
+        drawSculptedLeg(-1f, lLegSwing, lLegLift, detailPaint, false)
+        drawSculptedLeg(1f, rLegSwing, rLegLift, detailPaint, false)
 
-        // Bong toi tao khoi 3D o ria than, chan & eo
-        detailPaint.color = greenDark
-        tmpRect.set(cx - 12.6f, pelvisY - 2.6f, cx + 12.6f, pelvisY + 1.2f)
-        canvas.drawRoundRect(tmpRect, 2.0f, 2.0f, detailPaint)
-        tmpRect.set(cx - 12.2f, pelvisY + 0.5f, cx - 1.5f, pelvisY + 4.5f)
-        canvas.drawOval(tmpRect, detailPaint)
-        tmpRect.set(cx + 1.5f, pelvisY + 0.5f, cx + 12.2f, pelvisY + 4.5f)
-        canvas.drawOval(tmpRect, detailPaint)
+        detailPaint.color = shirtMid
+        drawSculptedArm(-1f, lArmRaise, detailPaint, false, sleeveColor = shirtMid, handColor = skinMid)
+        drawSculptedArm(1f, rArmRaise, detailPaint, false, sleeveColor = shirtMid, handColor = skinMid)
+        drawSculptedTorso(detailPaint, false)
 
-        // Highlight sang 3D o giua nguc & 2 dui
-        detailPaint.color = greenHi
-        tmpRect.set(cx - 8.5f, shoulderY + 2.2f, cx + 8.5f, shoulderY + 14.5f)
-        canvas.drawOval(tmpRect, detailPaint)
-        tmpRect.set(cx - 9.2f, pelvisY + 4.5f, cx - 4.4f, pelvisY + 16.0f)
-        canvas.drawOval(tmpRect, detailPaint)
-        tmpRect.set(cx + 4.4f, pelvisY + 4.5f, cx + 9.2f, pelvisY + 16.0f)
-        canvas.drawOval(tmpRect, detailPaint)
+        // Chi tiet ao & quan cho Roblox Custom (co ao, soc/tui ao, de giay trang)
+        if (isCustomRbx) {
+            // Co ao chu U mau da
+            detailPaint.color = skinDark
+            tmpRect.set(cx - 5.2f, shoulderY - 0.8f, cx + 5.2f, shoulderY + 3.8f)
+            canvas.drawOval(tmpRect, detailPaint)
+            // Dai that lung & vien giay
+            detailPaint.color = pantsDark
+            tmpRect.set(cx - 12.8f, pelvisY - 2.6f, cx + 12.8f, pelvisY + 1.6f)
+            canvas.drawRoundRect(tmpRect, 2.0f, 2.0f, detailPaint)
+            // Highlight 3D ao & quan
+            detailPaint.color = shirtHi
+            tmpRect.set(cx - 8.2f, shoulderY + 4.0f, cx + 8.2f, shoulderY + 14.5f)
+            canvas.drawOval(tmpRect, detailPaint)
+            detailPaint.color = pantsHi
+            tmpRect.set(cx - 9.0f, pelvisY + 4.5f, cx - 4.5f, pelvisY + 15.5f)
+            canvas.drawOval(tmpRect, detailPaint)
+            tmpRect.set(cx + 4.5f, pelvisY + 4.5f, cx + 9.0f, pelvisY + 15.5f)
+            canvas.drawOval(tmpRect, detailPaint)
+        } else {
+            // Bong toi & highlight 3D cho Bean xanh
+            detailPaint.color = shirtDark
+            tmpRect.set(cx - 12.6f, pelvisY - 2.6f, cx + 12.6f, pelvisY + 1.2f)
+            canvas.drawRoundRect(tmpRect, 2.0f, 2.0f, detailPaint)
+            tmpRect.set(cx - 12.2f, pelvisY + 0.5f, cx - 1.5f, pelvisY + 4.5f)
+            canvas.drawOval(tmpRect, detailPaint)
+            tmpRect.set(cx + 1.5f, pelvisY + 0.5f, cx + 12.2f, pelvisY + 4.5f)
+            canvas.drawOval(tmpRect, detailPaint)
 
-        // PASS 3: Mu trum dau (Hood) + hoa van vang-reu det xich + khuon mat Roblox
+            detailPaint.color = shirtHi
+            tmpRect.set(cx - 8.5f, shoulderY + 2.2f, cx + 8.5f, shoulderY + 14.5f)
+            canvas.drawOval(tmpRect, detailPaint)
+            tmpRect.set(cx - 9.2f, pelvisY + 4.5f, cx - 4.4f, pelvisY + 16.0f)
+            canvas.drawOval(tmpRect, detailPaint)
+            tmpRect.set(cx + 4.4f, pelvisY + 4.5f, cx + 9.2f, pelvisY + 16.0f)
+            canvas.drawOval(tmpRect, detailPaint)
+        }
+
+        // PASS 3: Dau + Mu/Toc + Khuon mat Roblox
         canvas.save()
         canvas.translate(headX, headCenterY)
         canvas.rotate(Math.toDegrees(engine.headTilt.toDouble()).toFloat())
 
-        // Vo mu trum mau reu toi
-        detailPaint.style = Paint.Style.FILL
-        detailPaint.color = hoodOlive
-        tmpRect.set(-15.6f, -15.4f, 15.6f, 13.6f)
-        canvas.drawRoundRect(tmpRect, 12.4f, 12.8f, detailPaint)
-        detailPaint.color = hoodDark
-        tmpRect.set(-15.6f, -6.0f, -11.5f, 11.5f)
-        canvas.drawOval(tmpRect, detailPaint)
-        tmpRect.set(11.5f, -6.0f, 15.6f, 11.5f)
-        canvas.drawOval(tmpRect, detailPaint)
-
-        // Dai vien vang noi bat chay quanh vom mu & 2 goc co ao gap
-        detailPaint.style = Paint.Style.STROKE
-        detailPaint.strokeWidth = 3.4f
-        detailPaint.color = trimGold
-        tmpRect.set(-13.4f, -13.2f, 13.4f, 11.8f)
-        canvas.drawRoundRect(tmpRect, 10.2f, 10.4f, detailPaint)
-
-        // Hoa van det xich den-reu lap lai tren nen vien vang (giong y mu trong hinh!)
-        detailPaint.style = Paint.Style.FILL
-        detailPaint.color = trimPattern
-        for (i in 0 until 16) {
-            val ang = (i / 16f) * Math.PI.toFloat() * 2f
-            val px = cos(ang) * 13.4f
-            val py = sin(ang) * 12.4f - 0.6f
-            canvas.drawCircle(px, py, 1.05f, detailPaint)
-        }
-        // 2 goc vien vang gap o 2 ben co
-        detailPaint.color = trimGold
-        tmpRect.set(-14.6f, 8.2f, -5.2f, 14.0f)
-        canvas.drawRoundRect(tmpRect, 3.2f, 3.2f, detailPaint)
-        tmpRect.set(5.2f, 8.2f, 14.6f, 14.0f)
-        canvas.drawRoundRect(tmpRect, 3.2f, 3.2f, detailPaint)
-        detailPaint.color = trimPattern
-        for (k in 0..2) {
-            canvas.drawCircle(-12.6f + k * 2.8f, 11.1f, 0.95f, detailPaint)
-            canvas.drawCircle(7.2f + k * 2.8f, 11.1f, 0.95f, detailPaint)
-        }
-
-        if (!backView) {
-            // Khoang bong den sau ben trong mu trum
+        if (!isCustomRbx) {
+            // === ROBLOX BEAN XANH: Mu trum reu + vien vang det xich ===
             detailPaint.style = Paint.Style.FILL
-            detailPaint.color = hoodRecess
-            tmpRect.set(-11.4f, -11.2f, 11.4f, 10.2f)
-            canvas.drawRoundRect(tmpRect, 8.2f, 8.6f, detailPaint)
-
-            // Dau Roblox xanh dang tru dung (cao hon rong, bo tron 2 dau!)
-            detailPaint.color = greenMid
-            tmpRect.set(-8.6f, -9.8f, 8.6f, 9.8f)
-            canvas.drawRoundRect(tmpRect, 5.4f, 5.4f, detailPaint)
-
-            // Highlight 3D tren mat xanh
-            detailPaint.color = greenHi
-            tmpRect.set(-5.8f, -8.2f, 5.8f, 6.2f)
+            detailPaint.color = hoodOlive
+            tmpRect.set(-15.6f, -15.4f, 15.6f, 13.6f)
+            canvas.drawRoundRect(tmpRect, 12.4f, 12.8f, detailPaint)
+            detailPaint.color = hoodDark
+            tmpRect.set(-15.6f, -6.0f, -11.5f, 11.5f)
+            canvas.drawOval(tmpRect, detailPaint)
+            tmpRect.set(11.5f, -6.0f, 15.6f, 11.5f)
             canvas.drawOval(tmpRect, detailPaint)
 
-            // Mat & nu cuoi Roblox Silly Fun (2 mat den vien thuoc dung + mieng U + giot nho ben phai)
-            val fx = engine.headYaw * 2.4f + engine.lookX * 1.0f
-            val fy = engine.headPitch * 1.8f
-            detailPaint.color = Color.parseColor("#141618")
-            if (engine.blink > 0.65f || nap > 0.5f) {
-                detailPaint.style = Paint.Style.STROKE
-                detailPaint.strokeWidth = 1.6f
-                canvas.drawLine(fx - 4.4f, fy - 2.6f, fx - 1.4f, fy - 2.6f, detailPaint)
-                canvas.drawLine(fx + 1.4f, fy - 2.6f, fx + 4.4f, fy - 2.6f, detailPaint)
-            } else {
-                detailPaint.style = Paint.Style.FILL
-                canvas.drawOval(fx - 3.9f, fy - 5.2f, fx - 1.5f, fy - 0.6f, detailPaint)
-                canvas.drawOval(fx + 1.5f, fy - 5.2f, fx + 3.9f, fy - 0.6f, detailPaint)
+            detailPaint.style = Paint.Style.STROKE
+            detailPaint.strokeWidth = 3.4f
+            detailPaint.color = trimGold
+            tmpRect.set(-13.4f, -13.2f, 13.4f, 11.8f)
+            canvas.drawRoundRect(tmpRect, 10.2f, 10.4f, detailPaint)
+
+            detailPaint.style = Paint.Style.FILL
+            detailPaint.color = trimPattern
+            for (i in 0 until 16) {
+                val ang = (i / 16f) * Math.PI.toFloat() * 2f
+                canvas.drawCircle(cos(ang) * 13.4f, sin(ang) * 12.4f - 0.6f, 1.05f, detailPaint)
+            }
+            detailPaint.color = trimGold
+            tmpRect.set(-14.6f, 8.2f, -5.2f, 14.0f)
+            canvas.drawRoundRect(tmpRect, 3.2f, 3.2f, detailPaint)
+            tmpRect.set(5.2f, 8.2f, 14.6f, 14.0f)
+            canvas.drawRoundRect(tmpRect, 3.2f, 3.2f, detailPaint)
+            detailPaint.color = trimPattern
+            for (k in 0..2) {
+                canvas.drawCircle(-12.6f + k * 2.8f, 11.1f, 0.95f, detailPaint)
+                canvas.drawCircle(7.2f + k * 2.8f, 11.1f, 0.95f, detailPaint)
             }
 
-            detailPaint.style = Paint.Style.STROKE
-            detailPaint.strokeWidth = 1.55f
-            detailPaint.strokeCap = Paint.Cap.ROUND
-            tmpPath.reset()
-            tmpPath.moveTo(fx - 4.6f, fy + 1.8f)
-            tmpPath.quadTo(fx, fy + 8.6f, fx + 4.6f, fy + 1.8f)
-            canvas.drawPath(tmpPath, detailPaint)
-            // Cham luoi nho tinh nghich ben phai mieng cuoi!
-            detailPaint.style = Paint.Style.FILL
-            canvas.drawCircle(fx + 2.3f, fy + 5.9f, 1.35f, detailPaint)
+            if (!backView) {
+                detailPaint.style = Paint.Style.FILL
+                detailPaint.color = hoodRecess
+                tmpRect.set(-11.4f, -11.2f, 11.4f, 10.2f)
+                canvas.drawRoundRect(tmpRect, 8.2f, 8.6f, detailPaint)
+
+                detailPaint.color = skinMid
+                tmpRect.set(-8.6f, -9.8f, 8.6f, 9.8f)
+                canvas.drawRoundRect(tmpRect, 5.4f, 5.4f, detailPaint)
+                detailPaint.color = skinHi
+                tmpRect.set(-5.8f, -8.2f, 5.8f, 6.2f)
+                canvas.drawOval(tmpRect, detailPaint)
+            } else {
+                detailPaint.style = Paint.Style.FILL
+                detailPaint.color = hoodDark
+                tmpRect.set(-11.2f, -11.0f, 11.2f, 9.8f)
+                canvas.drawRoundRect(tmpRect, 8.6f, 8.6f, detailPaint)
+            }
         } else {
-            // Mat sau mu trum khi quay lung xem man hinh
+            // === ROBLOX CUSTOM: Dau R15 + Toc / Mu tuy chinh ===
+            if (rbxHairStyle == CatPrefs.RBX_HAIR_HOODIE) {
+                detailPaint.style = Paint.Style.FILL
+                detailPaint.color = shirtDark
+                tmpRect.set(-15.4f, -15.2f, 15.4f, 13.4f)
+                canvas.drawRoundRect(tmpRect, 12.0f, 12.2f, detailPaint)
+                if (!backView) {
+                    detailPaint.color = Color.parseColor("#16181F")
+                    tmpRect.set(-11.2f, -11.0f, 11.2f, 9.8f)
+                    canvas.drawRoundRect(tmpRect, 8.0f, 8.4f, detailPaint)
+                }
+            }
+
+            // Dau tru tron Roblox
             detailPaint.style = Paint.Style.FILL
-            detailPaint.color = hoodDark
-            tmpRect.set(-11.2f, -11.0f, 11.2f, 9.8f)
-            canvas.drawRoundRect(tmpRect, 8.6f, 8.6f, detailPaint)
+            detailPaint.color = skinMid
+            val hw = if (rbxHairStyle == CatPrefs.RBX_HAIR_HOODIE) 8.8f else 11.0f
+            val hh = if (rbxHairStyle == CatPrefs.RBX_HAIR_HOODIE) 9.8f else 11.6f
+            tmpRect.set(-hw, -hh, hw, hh)
+            canvas.drawRoundRect(tmpRect, 6.2f, 6.2f, detailPaint)
+            detailPaint.color = skinHi
+            tmpRect.set(-hw * 0.68f, -hh * 0.82f, hw * 0.68f, hh * 0.55f)
+            canvas.drawOval(tmpRect, detailPaint)
+
+            // Toc / Mu theo lua chon
+            when (rbxHairStyle) {
+                CatPrefs.RBX_HAIR_BACON -> {
+                    val hairMain = Color.parseColor("#6E4427")
+                    val hairHi = Color.parseColor("#8B5A36")
+                    detailPaint.color = hairMain
+                    tmpRect.set(-12.6f, -15.2f, 12.6f, -4.2f)
+                    canvas.drawRoundRect(tmpRect, 6.2f, 5.5f, detailPaint)
+                    // 4 soi toc Bacon dac trung!
+                    for (i in -1..2) {
+                        val bx = i * 5.8f - 2.6f
+                        tmpRect.set(bx - 2.6f, -13.2f, bx + 2.6f, -1.5f + (i % 2) * 1.8f)
+                        canvas.drawRoundRect(tmpRect, 2.2f, 2.2f, detailPaint)
+                    }
+                    detailPaint.color = hairHi
+                    tmpRect.set(-8.5f, -14.2f, 8.5f, -9.8f)
+                    canvas.drawOval(tmpRect, detailPaint)
+                }
+                CatPrefs.RBX_HAIR_SPIKY -> {
+                    detailPaint.color = Color.parseColor("#1D202A")
+                    tmpPath.reset()
+                    tmpPath.moveTo(-12.0f, -5.0f)
+                    tmpPath.lineTo(-10.5f, -14.5f)
+                    tmpPath.lineTo(-5.0f, -10.8f)
+                    tmpPath.lineTo(0f, -17.0f)
+                    tmpPath.lineTo(5.2f, -10.8f)
+                    tmpPath.lineTo(10.8f, -14.5f)
+                    tmpPath.lineTo(12.0f, -5.0f)
+                    tmpPath.close()
+                    canvas.drawPath(tmpPath, detailPaint)
+                }
+                CatPrefs.RBX_HAIR_CAP -> {
+                    detailPaint.color = shirtDark
+                    tmpRect.set(-12.2f, -15.2f, 12.2f, -5.8f)
+                    canvas.drawRoundRect(tmpRect, 7.5f, 7.0f, detailPaint)
+                    // Luoi trai mu
+                    detailPaint.color = shirtHi
+                    tmpRect.set(-8.0f, -9.5f, 15.2f, -5.2f)
+                    canvas.drawRoundRect(tmpRect, 2.4f, 2.4f, detailPaint)
+                }
+            }
+        }
+
+        // Ve khuon mat Roblox khi khong quay lung
+        if (!backView) {
+            val fx = engine.headYaw * 2.4f + engine.lookX * 1.0f
+            val fy = engine.headPitch * 1.8f
+            val faceMode = if (!isCustomRbx) CatPrefs.RBX_FACE_SILLY else rbxFaceStyle
+            detailPaint.color = Color.parseColor("#141618")
+
+            if (faceMode == CatPrefs.RBX_FACE_COOL) {
+                // Kinh ram ngau + nu cuoi nhech mep
+                detailPaint.style = Paint.Style.FILL
+                tmpRect.set(fx - 7.8f, fy - 5.2f, fx - 0.8f, fy - 0.2f)
+                canvas.drawRoundRect(tmpRect, 2.0f, 2.0f, detailPaint)
+                tmpRect.set(fx + 0.8f, fy - 5.2f, fx + 7.8f, fy - 0.2f)
+                canvas.drawRoundRect(tmpRect, 2.0f, 2.0f, detailPaint)
+                canvas.drawRect(fx - 1.2f, fy - 3.8f, fx + 1.2f, fy - 2.2f, detailPaint)
+                detailPaint.style = Paint.Style.STROKE
+                detailPaint.strokeWidth = 1.55f
+                tmpPath.reset()
+                tmpPath.moveTo(fx - 3.8f, fy + 3.6f)
+                tmpPath.quadTo(fx + 1.2f, fy + 6.2f, fx + 5.0f, fy + 2.2f)
+                canvas.drawPath(tmpPath, detailPaint)
+            } else {
+                if (engine.blink > 0.65f || nap > 0.5f) {
+                    detailPaint.style = Paint.Style.STROKE
+                    detailPaint.strokeWidth = 1.6f
+                    canvas.drawLine(fx - 4.4f, fy - 2.6f, fx - 1.4f, fy - 2.6f, detailPaint)
+                    canvas.drawLine(fx + 1.4f, fy - 2.6f, fx + 4.4f, fy - 2.6f, detailPaint)
+                } else {
+                    detailPaint.style = Paint.Style.FILL
+                    canvas.drawOval(fx - 3.9f, fy - 5.2f, fx - 1.5f, fy - 0.6f, detailPaint)
+                    if (faceMode == CatPrefs.RBX_FACE_WINK) {
+                        detailPaint.style = Paint.Style.STROKE
+                        detailPaint.strokeWidth = 1.65f
+                        canvas.drawLine(fx + 1.4f, fy - 2.8f, fx + 4.4f, fy - 2.8f, detailPaint)
+                    } else {
+                        canvas.drawOval(fx + 1.5f, fy - 5.2f, fx + 3.9f, fy - 0.6f, detailPaint)
+                    }
+                }
+                detailPaint.style = Paint.Style.STROKE
+                detailPaint.strokeWidth = 1.55f
+                detailPaint.strokeCap = Paint.Cap.ROUND
+                tmpPath.reset()
+                tmpPath.moveTo(fx - 4.6f, fy + 1.8f)
+                tmpPath.quadTo(fx, fy + 8.4f, fx + 4.6f, fy + 1.8f)
+                canvas.drawPath(tmpPath, detailPaint)
+                if (faceMode == CatPrefs.RBX_FACE_SILLY) {
+                    detailPaint.style = Paint.Style.FILL
+                    canvas.drawCircle(fx + 2.3f, fy + 5.8f, 1.35f, detailPaint)
+                }
+            }
         }
 
         // Tai nghe khi phat nhac

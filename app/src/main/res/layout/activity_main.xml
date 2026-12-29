@@ -791,7 +791,126 @@
                     android:text="Bean xanh"
                     android:textAllCaps="false"
                     android:textColor="#63E6BE"
-                    android:textSize="11.5sp" />
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btnSpeciesRobloxCustom"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_chip"
+                android:text="Roblox Custom (Tùy chỉnh da, áo, quần, tóc, mặt • đọc chữ màn hình)"
+                android:textAllCaps="false"
+                android:textColor="#FFD43B"
+                android:textSize="11.5sp" />
+
+            <!-- Roblox Customizer Panel (cho ca Be 1 va Be 2 doc lap!) -->
+            <LinearLayout
+                android:id="@+id/layoutRobloxCustomizer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Màu da Roblox"
+                    android:textColor="#ECEFF6"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:orientation="horizontal">
+                    <Button android:id="@+id/btnRbxSkinYellow" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Vàng" android:textAllCaps="false" android:textColor="#F5CD30" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxSkinLight" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Sáng" android:textAllCaps="false" android:textColor="#F2C9A0" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxSkinTan" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Nâu" android:textAllCaps="false" android:textColor="#E0A56B" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxSkinGreen" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Lá" android:textAllCaps="false" android:textColor="#5BB854" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxSkinBlue" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Xanh" android:textAllCaps="false" android:textColor="#74C0FC" android:textSize="10.5sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Màu áo Roblox"
+                    android:textColor="#ECEFF6"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:orientation="horizontal">
+                    <Button android:id="@+id/btnRbxShirtBlue" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Xanh" android:textAllCaps="false" android:textColor="#63B3ED" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxShirtRed" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Đỏ" android:textAllCaps="false" android:textColor="#FC8181" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxShirtBlack" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Đen" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxShirtGreen" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Lá" android:textAllCaps="false" android:textColor="#68D391" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxShirtPurple" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Tím" android:textAllCaps="false" android:textColor="#B794F4" android:textSize="10.5sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Màu quần Roblox"
+                    android:textColor="#ECEFF6"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:orientation="horizontal">
+                    <Button android:id="@+id/btnRbxPantsJeans" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Jean" android:textAllCaps="false" android:textColor="#90CDF4" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxPantsBlack" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Đen" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxPantsKhaki" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Kaki" android:textAllCaps="false" android:textColor="#E2C799" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxPantsNavy" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Navy" android:textAllCaps="false" android:textColor="#76A9FA" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxPantsOlive" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Rêu" android:textAllCaps="false" android:textColor="#81E6D9" android:textSize="10.5sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Tóc / Mũ Roblox"
+                    android:textColor="#ECEFF6"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:orientation="horizontal">
+                    <Button android:id="@+id/btnRbxHairNone" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Trống" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="10sp" />
+                    <Button android:id="@+id/btnRbxHairBacon" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Bacon" android:textAllCaps="false" android:textColor="#E0A56B" android:textSize="10sp" />
+                    <Button android:id="@+id/btnRbxHairSpiky" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Nhọn" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="10sp" />
+                    <Button android:id="@+id/btnRbxHairCap" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Mũ" android:textAllCaps="false" android:textColor="#63E6BE" android:textSize="10sp" />
+                    <Button android:id="@+id/btnRbxHairHoodie" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Hoodie" android:textAllCaps="false" android:textColor="#FFD43B" android:textSize="10sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Khuôn mặt Roblox"
+                    android:textColor="#ECEFF6"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:orientation="horizontal">
+                    <Button android:id="@+id/btnRbxFaceSmile" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Cười" android:textAllCaps="false" android:textColor="#FFFFFF" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxFaceCool" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Ngầu" android:textAllCaps="false" android:textColor="#74C0FC" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxFaceWink" android:layout_width="0dp" android:layout_height="32dp" android:layout_marginEnd="4dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Nháy mắt" android:textAllCaps="false" android:textColor="#FFD43B" android:textSize="10.5sp" />
+                    <Button android:id="@+id/btnRbxFaceSilly" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:background="@drawable/bg_chip" android:text="Lém lỉnh" android:textAllCaps="false" android:textColor="#63E6BE" android:textSize="10.5sp" />
+                </LinearLayout>
             </LinearLayout>
 
             <TextView

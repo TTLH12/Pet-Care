@@ -29,7 +29,9 @@ enum class CatState {
     ROLL_PLAY,
     DANCE_MUSIC,
     WATCH_SCREEN,
-    PUSH_UI
+    PUSH_UI,
+    HUMAN_WAVE,
+    HUMAN_READ
 }
 
 data class CatParticle(
@@ -107,6 +109,12 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
     var backViewBlend: Float = 0f
     var pushBlend: Float = 0f
     var pushPhase: Float = 0f
+    var waveBlend: Float = 0f
+    var wavePhase: Float = 0f
+    var readBlend: Float = 0f
+    var isHumanoid: Boolean = false
+    private var pendingReadComment: String? = null
+    private var pendingReadLookX: Float = 0f
     private var pendingMischief: MischiefTarget? = null
     private var pushStartX: Float = 0f
     private var pushStartY: Float = 0f
@@ -256,12 +264,41 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
     fun startApproachMischief(target: MischiefTarget) {
         if (state == CatState.HELD || state == CatState.FALL || state == CatState.DANCE_MUSIC || state == CatState.PUSH_UI) return
         pendingMischief = target
+        pendingReadComment = null
         activePlatform = null
         hasExternalTarget = true
         targetX = target.startX.coerceIn(marginX, max(marginX, worldW - marginX))
         targetY = target.startY.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
         showEmote("👀", 1.5f)
         setState(CatState.TROT, 5.5f)
+    }
+
+    /**
+     * Danh rieng cho nhan vat Roblox: di bo toi gan doan van ban tren man hinh, dung lai doc & phan ung nhu nguoi binh thuong!
+     */
+    fun startReadScreenText(textX: Float, textY: Float, comment: String) {
+        if (!isHumanoid) return
+        if (state == CatState.HELD || state == CatState.FALL || state == CatState.DANCE_MUSIC || state == CatState.PUSH_UI) return
+        pendingMischief = null
+        pendingReadComment = comment
+        // Dung lech nhe sang trai/phai de khong che mat dong chu dang doc
+        val offset = if (textX > worldW * 0.5f) -64f * unitScale else 64f * unitScale
+        pendingReadLookX = if (offset < 0f) 0.85f else -0.85f
+        activePlatform = null
+        hasExternalTarget = true
+        targetX = (textX + offset).coerceIn(marginX, max(marginX, worldW - marginX))
+        targetY = (textY + 26f * unitScale).coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+        showEmote("📖", 1.4f)
+        setState(CatState.WALK, 4.2f)
+    }
+
+    fun triggerHumanWave() {
+        if (!isHumanoid) return
+        if (state == CatState.HELD || state == CatState.FALL || state == CatState.DANCE_MUSIC) return
+        wavePhase = 0f
+        targetYaw = 0f
+        showEmote("👋", 1.8f)
+        setState(CatState.HUMAN_WAVE, 2.3f)
     }
 
     fun showEmote(symbol: String, duration: Float = 2.4f) {
@@ -592,8 +629,8 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
                 }
             }
             CatState.WALK, CatState.TROT -> {
-                // Co xac suat nho dang chay nhanh thi bi vap te rat dang yeu! (khong vap khi dang chay toi day man hinh)
-                if (state == CatState.TROT && pendingMischief == null && stateTimer > 0.6f && rng.nextFloat() < dt * 0.14f) {
+                // Co xac suat nho dang chay nhanh thi bi vap te rat dang yeu! (khong vap khi dang chay toi day man hinh hoac la nhan vat Roblox)
+                if (!isHumanoid && state == CatState.TROT && pendingMischief == null && stateTimer > 0.6f && rng.nextFloat() < dt * 0.14f) {
                     tripDir = if (vx >= 0f) 1f else -1f
                     vx = tripDir * 110f * unitScale
                     vy *= 0.3f
@@ -646,6 +683,15 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
                         targetYaw = if (abs(dxM) > 18f) (if (dxM >= 0f) 0.92f else -0.92f) else (if (bodyYaw >= 0f) 0.75f else -0.75f)
                         showEmote("💦", 1.4f)
                         setState(CatState.PUSH_UI, pushDuration + 0.34f)
+                        return
+                    }
+                    val readComment = pendingReadComment
+                    if (readComment != null) {
+                        pendingReadComment = null
+                        hasExternalTarget = false
+                        targetYaw = pendingReadLookX * 0.55f
+                        saySpeech(readComment, 5.2f)
+                        setState(CatState.HUMAN_READ, 4.6f)
                         return
                     }
                     val landedOnLedge = activePlatform != null && !hasExternalTarget
@@ -797,8 +843,28 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
                     altitude = max(altitude, 1f)
                     squashX = 0.88f
                     squashY = 1.16f
-                    showEmote("😼", 1.8f)
-                    setState(CatState.SIT, 1.8f)
+                    showEmote(if (isHumanoid) "😎" else "😼", 1.8f)
+                    setState(if (isHumanoid) CatState.IDLE_STAND else CatState.SIT, 1.8f)
+                }
+            }
+            CatState.HUMAN_WAVE -> {
+                wavePhase += dt * 10.5f
+                vx = damp(vx, 0f, 10f, dt)
+                vy = damp(vy, 0f, 10f, dt)
+                lookX = damp(lookX, sin(wavePhase * 0.35f) * 0.25f, 6f, dt)
+                lookY = damp(lookY, -0.1f, 6f, dt)
+                if (stateTimer <= 0f) {
+                    setState(CatState.IDLE_STAND, 1.8f)
+                }
+            }
+            CatState.HUMAN_READ -> {
+                vx = damp(vx, 0f, 10f, dt)
+                vy = damp(vy, 0f, 10f, dt)
+                // Liec mat doc tu trai sang phai nhu nguoi that dang doc chu!
+                lookX = damp(lookX, pendingReadLookX * 0.65f + sin(totalTime * 3.8f) * 0.25f, 6f, dt)
+                lookY = damp(lookY, -0.15f + sin(totalTime * 1.6f) * 0.12f, 5f, dt)
+                if (stateTimer <= 0f) {
+                    setState(CatState.IDLE_STAND, 2.0f)
                 }
             }
             CatState.PLAY_SWAT -> {
@@ -855,12 +921,35 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
 
     private fun pickNextCalmState() {
         if (calmStayPut) {
-            // Khi dang nhan tin / mo ban phim -> ngoi hoac cuon tron ngu yen tai 1 cho!
-            if (rng.nextFloat() < 0.52f) {
+            // Khi dang nhan tin / mo ban phim -> ngoi hoac ngu yen tai 1 cho!
+            if (isHumanoid) {
+                targetYaw = 0f
+                setState(CatState.SIT, 6.0f + rng.nextFloat() * 5.0f)
+            } else if (rng.nextFloat() < 0.52f) {
                 setState(CatState.NAP, 8.0f + rng.nextFloat() * 8.0f)
             } else {
                 targetYaw = (rng.nextFloat() * 0.5f - 0.25f)
                 setState(CatState.SIT, 6.0f + rng.nextFloat() * 5.0f)
+            }
+            return
+        }
+        if (isHumanoid) {
+            // Nhan vat Roblox: chi lam hanh dong giong nguoi binh thuong (dung choi, ngoi nghi, vay tay chao, nhin man hinh)
+            val r = rng.nextFloat()
+            when {
+                r < 0.36f -> {
+                    targetYaw = (rng.nextFloat() * 0.6f - 0.3f)
+                    setState(CatState.IDLE_STAND, 2.2f + rng.nextFloat() * 2.4f)
+                }
+                r < 0.64f -> {
+                    targetYaw = (rng.nextFloat() * 0.5f - 0.25f)
+                    setState(CatState.SIT, 2.8f + rng.nextFloat() * 3.0f)
+                }
+                r < 0.84f -> triggerHumanWave()
+                else -> {
+                    targetYaw = 0f
+                    setState(CatState.WATCH_SCREEN, 3.0f + rng.nextFloat() * 2.0f)
+                }
             }
             return
         }
@@ -887,6 +976,26 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         if (calmStayPut) {
             // Khi dang nhan tin / lam viec -> khong tu chay lang thang hay zoomies nua!
             pickNextCalmState()
+            return
+        }
+        if (isHumanoid) {
+            // Nhan vat Roblox: di bo tu nhien, vay tay, dung chill, khong lam hanh dong thu cung (liem long, lan lon, zoomies...)
+            val r = rng.nextFloat()
+            when {
+                r < 0.52f -> {
+                    pickRandomDestination(farAway = false)
+                    setState(CatState.WALK, 3.0f + rng.nextFloat() * 2.8f)
+                }
+                r < 0.68f -> triggerHumanWave()
+                r < 0.84f -> {
+                    targetYaw = (rng.nextFloat() * 0.5f - 0.25f)
+                    setState(CatState.SIT, 3.0f + rng.nextFloat() * 2.8f)
+                }
+                else -> {
+                    targetYaw = 0f
+                    setState(CatState.WATCH_SCREEN, 3.2f + rng.nextFloat() * 2.2f)
+                }
+            }
             return
         }
         val r = rng.nextFloat()
@@ -988,6 +1097,8 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         danceBlend = damp(danceBlend, if (state == CatState.DANCE_MUSIC) 1f else 0f, 8.0f, dt)
         backViewBlend = damp(backViewBlend, if (state == CatState.WATCH_SCREEN) 1f else 0f, 8.5f, dt)
         pushBlend = damp(pushBlend, if (state == CatState.PUSH_UI) 1f else 0f, 10.0f, dt)
+        waveBlend = damp(waveBlend, if (state == CatState.HUMAN_WAVE) 1f else 0f, 9.0f, dt)
+        readBlend = damp(readBlend, if (state == CatState.HUMAN_READ) 1f else 0f, 8.5f, dt)
 
         val targetArch = when (state) {
             CatState.STARTLED -> 0.85f
