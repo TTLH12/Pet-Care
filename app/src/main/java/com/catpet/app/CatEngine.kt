@@ -261,7 +261,7 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         targetX = target.startX.coerceIn(marginX, max(marginX, worldW - marginX))
         targetY = target.startY.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
         showEmote("👀", 1.5f)
-        setState(CatState.TROT, 3.6f)
+        setState(CatState.TROT, 5.5f)
     }
 
     fun showEmote(symbol: String, duration: Float = 2.4f) {
@@ -592,8 +592,8 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
                 }
             }
             CatState.WALK, CatState.TROT -> {
-                // Co xac suat nho dang chay nhanh thi bi vap te rat dang yeu!
-                if (state == CatState.TROT && stateTimer > 0.6f && rng.nextFloat() < dt * 0.14f) {
+                // Co xac suat nho dang chay nhanh thi bi vap te rat dang yeu! (khong vap khi dang chay toi day man hinh)
+                if (state == CatState.TROT && pendingMischief == null && stateTimer > 0.6f && rng.nextFloat() < dt * 0.14f) {
                     tripDir = if (vx >= 0f) 1f else -1f
                     vx = tripDir * 110f * unitScale
                     vy *= 0.3f
@@ -625,27 +625,27 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
                 val dist = sqrt(dx * dx + dy * dy)
                 val baseSpeed = (if (state == CatState.TROT) 155f else 72f) * unitScale * speedMultiplier
 
-                if (dist < 14f * unitScale || stateTimer <= 0f) {
+                val arriveDist = if (pendingMischief != null) 28f * unitScale else 14f * unitScale
+                if (dist < arriveDist || stateTimer <= 0f) {
                     val mischief = pendingMischief
                     if (mischief != null) {
                         pendingMischief = null
                         hasExternalTarget = false
-                        if (dist < 42f * unitScale) {
-                            pushStartX = mischief.startX.coerceIn(marginX, max(marginX, worldW - marginX))
-                            pushStartY = mischief.startY.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
-                            pushEndX = mischief.endX.coerceIn(marginX, max(marginX, worldW - marginX))
-                            pushEndY = mischief.endY.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
-                            pushDuration = 0.72f
-                            pushElapsed = 0f
-                            pushPhase = 0f
-                            pushGestureFired = false
-                            val pdx = mischief.endX - mischief.startX
-                            targetYaw = if (abs(pdx) > 18f) (if (pdx >= 0f) 0.92f else -0.92f) else (if (bodyYaw >= 0f) 0.75f else -0.75f)
-                            showEmote("💦", 1.3f)
-                            setState(CatState.PUSH_UI, pushDuration + 0.34f)
-                        } else {
-                            pickNextCalmState()
-                        }
+                        val sx = if (dist < 48f * unitScale) mischief.startX else x
+                        val sy = if (dist < 48f * unitScale) mischief.startY else y
+                        val dxM = mischief.endX - mischief.startX
+                        val dyM = mischief.endY - mischief.startY
+                        pushStartX = sx.coerceIn(marginX, max(marginX, worldW - marginX))
+                        pushStartY = sy.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+                        pushEndX = (pushStartX + dxM).coerceIn(marginX, max(marginX, worldW - marginX))
+                        pushEndY = (pushStartY + dyM).coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+                        pushDuration = 0.68f
+                        pushElapsed = 0f
+                        pushPhase = 0f
+                        pushGestureFired = false
+                        targetYaw = if (abs(dxM) > 18f) (if (dxM >= 0f) 0.92f else -0.92f) else (if (bodyYaw >= 0f) 0.75f else -0.75f)
+                        showEmote("💦", 1.4f)
+                        setState(CatState.PUSH_UI, pushDuration + 0.34f)
                         return
                     }
                     val landedOnLedge = activePlatform != null && !hasExternalTarget

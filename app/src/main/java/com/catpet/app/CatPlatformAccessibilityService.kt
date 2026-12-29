@@ -125,22 +125,23 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
             }
         } else if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             val evPkg = event.packageName?.toString().orEmpty()
-            if (CatPrefs.isScreenAwareEnabled(this) &&
-                evPkg.isNotEmpty() &&
-                evPkg != packageName &&
+            if (evPkg.isNotEmpty() &&
                 !evPkg.contains("systemui", true) &&
                 !evPkg.contains("cocktailbar", true) &&
                 !evPkg.contains("honeyboard", true) &&
                 !evPkg.contains("inputmethod", true)
             ) {
-                if (evPkg != lastAppPkg) {
-                    lastAppPkg = evPkg
+                PlatformStore.activeAppPackage = evPkg
+                if (evPkg != packageName) {
                     val safe = !GeminiPetBrain.isSensitivePackage(evPkg)
                     PlatformStore.activeAppSafeForAi = safe
-                    PlatformStore.activeAppName = if (safe) evPkg.substringAfterLast('.') else ""
-                    val mode = if (safe) classifyApp(evPkg) else AppContextMode.DEFAULT
-                    PlatformStore.currentAppContext = mode
-                    PlatformStore.contextEventMs = System.currentTimeMillis()
+                    if (CatPrefs.isScreenAwareEnabled(this) && evPkg != lastAppPkg) {
+                        lastAppPkg = evPkg
+                        PlatformStore.activeAppName = if (safe) evPkg.substringAfterLast('.') else ""
+                        val mode = if (safe) classifyApp(evPkg) else AppContextMode.DEFAULT
+                        PlatformStore.currentAppContext = mode
+                        PlatformStore.contextEventMs = System.currentTimeMillis()
+                    }
                 }
             }
             scheduleScan(260L)
@@ -521,8 +522,11 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
 
     private fun scanScreenPlatforms() {
         lastScanDoneMs = System.currentTimeMillis()
-        if (!isScreenOn || !CatPrefs.isPlatformClimbEnabled(this)) {
-            if (!CatPrefs.isPlatformClimbEnabled(this)) PlatformStore.clear()
+        if (!isScreenOn) return
+        val climbOn = CatPrefs.isPlatformClimbEnabled(this)
+        val mischiefOn = CatPrefs.isRealMischiefEnabled(this)
+        if (!climbOn && !mischiefOn) {
+            PlatformStore.clear()
             return
         }
 
@@ -656,55 +660,69 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         PlatformStore.latestNotifTarget = bestBanner
         PlatformStore.mischiefTargets = mischiefFound
 
-        PlatformStore.update(found)
+        if (climbOn) PlatformStore.update(found) else PlatformStore.clear()
     }
 
     private fun dispatchRealGesture(sx: Float, sy: Float, ex: Float, ey: Float, durationMs: Long) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
-        if (!isScreenOn || keyguardManager?.isKeyguardLocked == true) return
+        if (!isScreenOn || keyguardManager?.isKeyguardLocked == true) {
+            android.util.Log.d("PetMischief", "Skip gesture: screenOff or locked")
+            return
+        }
         if (!CatPrefs.isRealMischiefEnabled(this)) return
-        if (!PlatformStore.activeAppSafeForAi) return
+        if (!PlatformStore.activeAppSafeForAi) {
+            android.util.Log.d("PetMischief", "Skip gesture: sensitive app ${PlatformStore.activeAppPackage}")
+            return
+        }
 
         val dm = resources.displayMetrics
-        val x1 = sx.coerceIn(24f, dm.widthPixels - 24f)
-        val y1 = sy.coerceIn(dm.heightPixels * 0.10f, dm.heightPixels * 0.86f)
-        val x2 = ex.coerceIn(24f, dm.widthPixels - 24f)
-        val y2 = ey.coerceIn(dm.heightPixels * 0.10f, dm.heightPixels * 0.86f)
-        val dur = durationMs.coerceIn(320L, 1100L)
+        val x1 = sx.coerceIn(32f, dm.widthPixels - 32f)
+        val y1 = sy.coerceIn(dm.heightPixels * 0.14f, dm.heightPixels * 0.84f)
+        val x2 = ex.coerceIn(32f, dm.widthPixels - 32f)
+        val y2 = ey.coerceIn(dm.heightPixels * 0.14f, dm.heightPixels * 0.84f)
+        val dur = durationMs.coerceIn(320L, 1000L)
 
+        // Buoc 1: Day 2 o bat cham ra ngoai man hinh & doi 85ms cho InputDispatcher cap nhat truoc khi dispatchGesture!
         PlatformStore.isDispatchingGesture = true
         syncTouchCatcher(touchCatcherView, touchCatcherLp, null, false)
         syncTouchCatcher(touchCatcherView2, touchCatcherLp2, null, false)
 
-        val path = Path().apply {
-            moveTo(x1, y1)
-            lineTo(x2, y2)
-        }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, dur)
-        val desc = GestureDescription.Builder().addStroke(stroke).build()
         val releaseRunnable = Runnable { PlatformStore.isDispatchingGesture = false }
-        handler.postDelayed(releaseRunnable, dur + 250L)
+        handler.postDelayed(releaseRunnable, dur + 380L)
 
-        try {
-            val ok = dispatchGesture(desc, object : GestureResultCallback() {
-                override fun onCompleted(gestureDescription: GestureDescription?) {
+        handler.postDelayed({
+            val path = Path().apply {
+                moveTo(x1, y1)
+                lineTo(x2, y2)
+            }
+            val stroke = GestureDescription.StrokeDescription(path, 0L, dur)
+            val desc = GestureDescription.Builder().addStroke(stroke).build()
+            android.util.Log.d("PetMischief", "dispatchGesture (${x1.toInt()},${y1.toInt()}) -> (${x2.toInt()},${y2.toInt()}) dur=${dur}ms pkg=${PlatformStore.activeAppPackage}")
+            try {
+                val ok = dispatchGesture(desc, object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        android.util.Log.d("PetMischief", "dispatchGesture COMPLETED")
+                        handler.removeCallbacks(releaseRunnable)
+                        PlatformStore.isDispatchingGesture = false
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        android.util.Log.d("PetMischief", "dispatchGesture CANCELLED")
+                        handler.removeCallbacks(releaseRunnable)
+                        PlatformStore.isDispatchingGesture = false
+                    }
+                }, null)
+                if (!ok) {
+                    android.util.Log.w("PetMischief", "dispatchGesture returned FALSE")
                     handler.removeCallbacks(releaseRunnable)
                     PlatformStore.isDispatchingGesture = false
                 }
-
-                override fun onCancelled(gestureDescription: GestureDescription?) {
-                    handler.removeCallbacks(releaseRunnable)
-                    PlatformStore.isDispatchingGesture = false
-                }
-            }, null)
-            if (!ok) {
+            } catch (e: Exception) {
+                android.util.Log.e("PetMischief", "dispatchGesture exception", e)
                 handler.removeCallbacks(releaseRunnable)
                 PlatformStore.isDispatchingGesture = false
             }
-        } catch (_: Exception) {
-            handler.removeCallbacks(releaseRunnable)
-            PlatformStore.isDispatchingGesture = false
-        }
+        }, 85L)
     }
 
     private fun collectMischiefTargets(

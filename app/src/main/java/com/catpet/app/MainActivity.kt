@@ -63,6 +63,7 @@ class MainActivity : Activity() {
     private lateinit var swScreenAware: Switch
     private lateinit var swCalmTyping: Switch
     private lateinit var swRealMischief: Switch
+    private lateinit var btnTestMischief: Button
     private lateinit var swAutoUpdate: Switch
     private lateinit var btnCheckUpdate: Button
     private lateinit var btnToggleAi: Button
@@ -153,6 +154,7 @@ class MainActivity : Activity() {
         swScreenAware = findViewById(R.id.swScreenAware)
         swCalmTyping = findViewById(R.id.swCalmTyping)
         swRealMischief = findViewById(R.id.swRealMischief)
+        btnTestMischief = findViewById(R.id.btnTestMischief)
         swAutoUpdate = findViewById(R.id.swAutoUpdate)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
         btnToggleAi = findViewById(R.id.btnToggleAi)
@@ -414,6 +416,31 @@ class MainActivity : Activity() {
             if (isChecked) {
                 Toast.makeText(this, "Đã bật Phá bĩnh thật! Nhớ bật lại Trợ năng nếu hệ thống yêu cầu quyền cử chỉ.", Toast.LENGTH_LONG).show()
             }
+        }
+        btnTestMischief.setOnClickListener {
+            if (!PlatformStore.serviceConnected) {
+                Toast.makeText(this, "Hãy bật Trợ năng cho Pets-Care trước nhé!", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            val eng = PlatformStore.sharedEngine
+            if (eng == null) {
+                Toast.makeText(this, "Hãy bật mèo trên màn hình trước nhé!", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            CatPrefs.setRealMischiefEnabled(this, true)
+            swRealMischief.isChecked = true
+            // Ve man hinh chinh roi 2 giay sau cho be chay ra day man hinh that luon!
+            val home = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            }
+            startActivity(home)
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                val w = eng.worldW
+                val h = eng.worldH
+                val target = MischiefTarget(w * 0.78f, h * 0.52f, w * 0.24f, h * 0.52f, "scroll")
+                eng.startApproachMischief(target)
+            }, 1800L)
         }
         swAutoUpdate.isChecked = CatPrefs.isAutoUpdateEnabled(this)
         swAutoUpdate.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setAutoUpdateEnabled(this, isChecked) }

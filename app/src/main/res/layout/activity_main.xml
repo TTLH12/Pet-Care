@@ -985,6 +985,17 @@
                 android:textColor="#63E6BE"
                 android:textSize="12.5sp" />
 
+            <Button
+                android:id="@+id/btnTestMischief"
+                android:layout_width="match_parent"
+                android:layout_height="38dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_btn_secondary"
+                android:text="Thử ngay: Xem bé đẩy màn hình sau 2 giây"
+                android:textAllCaps="false"
+                android:textColor="#63E6BE"
+                android:textSize="12sp" />
+
             <Switch
                 android:id="@+id/swAutoUpdate"
                 android:layout_width="match_parent"

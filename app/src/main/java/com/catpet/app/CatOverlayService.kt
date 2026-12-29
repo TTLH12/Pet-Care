@@ -478,31 +478,41 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             PlatformStore.activeAppPackage != packageName
         ) {
             if (nextMischiefMs == 0L) {
-                nextMischiefMs = nowUp + peekRng.nextLong(14_000L, 26_000L)
+                nextMischiefMs = nowUp + peekRng.nextLong(6_000L, 12_000L)
             }
             if (nowUp >= nextMischiefMs && socialInitiator == 0 && !PlatformStore.isDispatchingGesture) {
                 val chosen = if (petCount >= 2 && peekRng.nextBoolean()) engine2 else engine
-                val free = chosen.state in listOf(CatState.IDLE_STAND, CatState.SIT, CatState.WALK)
-                if (free) {
+                val busy = chosen.state in listOf(CatState.HELD, CatState.FALL, CatState.DANCE_MUSIC, CatState.PUSH_UI, CatState.STARTLED)
+                if (!busy) {
                     val targets = PlatformStore.mischiefTargets
                     val target = if (targets.isNotEmpty()) {
                         targets[peekRng.nextInt(targets.size)]
                     } else {
-                        // Fallback vuot nhe giua man hinh
-                        val cx = chosen.worldW * (0.36f + peekRng.nextFloat() * 0.28f)
-                        val cy = chosen.worldH * (0.42f + peekRng.nextFloat() * 0.16f)
-                        val dy = (chosen.worldH * 0.14f).coerceIn(180f, 300f)
-                        val dir = if (peekRng.nextBoolean()) -1f else 1f
-                        MischiefTarget(cx, cy, cx, cy + dy * dir, "scroll")
+                        // Fallback vuot ngang/doc ro net o giua man hinh (Home / app)
+                        val horiz = PlatformStore.activeAppPackage.contains("launcher", true)
+                        if (horiz) {
+                            val cy = chosen.worldH * (0.45f + peekRng.nextFloat() * 0.14f)
+                            val dir = if (peekRng.nextBoolean()) -1f else 1f
+                            val dx = (chosen.worldW * 0.42f).coerceIn(300f, 520f)
+                            val sx = if (dir < 0f) chosen.worldW * 0.72f else chosen.worldW * 0.28f
+                            MischiefTarget(sx, cy, sx + dx * dir, cy, "scroll")
+                        } else {
+                            val cx = chosen.worldW * (0.36f + peekRng.nextFloat() * 0.28f)
+                            val cy = chosen.worldH * (0.44f + peekRng.nextFloat() * 0.14f)
+                            val dy = (chosen.worldH * 0.20f).coerceIn(280f, 440f)
+                            val dir = if (peekRng.nextBoolean()) -1f else 1f
+                            MischiefTarget(cx, cy, cx, cy + dy * dir, "scroll")
+                        }
                     }
+                    android.util.Log.d("PetMischief", "Triggering mischief ${target.kind} pkg=${PlatformStore.activeAppPackage}")
                     chosen.startApproachMischief(target)
-                    nextMischiefMs = nowUp + peekRng.nextLong(24_000L, 52_000L)
+                    nextMischiefMs = nowUp + peekRng.nextLong(18_000L, 38_000L)
                 } else {
-                    nextMischiefMs = nowUp + 8_000L
+                    nextMischiefMs = nowUp + 5_000L
                 }
             }
-        } else {
-            nextMischiefMs = nowUp + 12_000L
+        } else if (nextMischiefMs < nowUp + 5_000L) {
+            nextMischiefMs = nowUp + 5_000L
         }
         if (petCount >= 2) {
             engine2.isMusicPlaying = engine.isMusicPlaying
