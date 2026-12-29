@@ -527,7 +527,8 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
 
         // Huong A: Thu cung tu chay toi day / vuot man hinh that bang Accessibility dispatchGesture
         // CHI duoc phep tu y tuong tac trong 4 app duoc phep: Messenger, Zalo, Facebook va chinh Pets-Care!
-        val inAllowedApp = PlatformStore.isAllowedExplorePackage(PlatformStore.activeAppPackage)
+        val inAllowedApp = PlatformStore.isAllowedExplorePackage(PlatformStore.activeAppPackage) &&
+            !(CatPrefs.isCameraGestureEnabled(this) && PlatformStore.activeAppPackage == packageName)
         if (CatPrefs.isRealMischiefEnabled(this) &&
             PlatformStore.serviceConnected &&
             PlatformStore.activeAppSafeForAi &&

@@ -56,11 +56,11 @@ class CameraGestureController(
     companion object {
         private const val TAG = "CamGesture"
         private const val MODEL_ASSET = "hand_landmarker.task"
-        private const val MIN_FRAME_INTERVAL_MS = 62L // ~16 FPS cuc nhay nhung van mat may!
-        private const val SWIPE_COOLDOWN_MS = 520L
-        private const val POSE_COOLDOWN_MS = 1250L
-        private const val OUT_W = 160
-        private const val OUT_H = 212
+        private const val MIN_FRAME_INTERVAL_MS = 65L // ~15 FPS cuc nhay nhung van mat may!
+        private const val SWIPE_COOLDOWN_MS = 650L
+        private const val POSE_COOLDOWN_MS = 1150L
+        private const val OUT_W = 240
+        private const val OUT_H = 320
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -125,9 +125,9 @@ class CameraGestureController(
                 .setBaseOptions(baseOptions)
                 .setRunningMode(RunningMode.IMAGE)
                 .setNumHands(1)
-                .setMinHandDetectionConfidence(0.55f)
-                .setMinHandPresenceConfidence(0.55f)
-                .setMinTrackingConfidence(0.50f)
+                .setMinHandDetectionConfidence(0.42f)
+                .setMinHandPresenceConfidence(0.42f)
+                .setMinTrackingConfidence(0.40f)
                 .build()
             handLandmarker = HandLandmarker.createFromOptions(context, options)
             rgbBitmap = Bitmap.createBitmap(OUT_W, OUT_H, Bitmap.Config.ARGB_8888)
@@ -299,22 +299,22 @@ class CameraGestureController(
 
         val handScale = hypot(middleMcp.x() - wrist.x(), middleMcp.y() - wrist.y()).coerceAtLeast(0.06f)
 
-        // Kiem tra trang thai tung ngon tay (so sanh khoang cach dau ngon vs khop giua toi co tay -> chuan o moi goc nghieng!)
+        // Kiem tra trang thai tung ngon tay (nguong 1.06f nhay chuan cho ca ngon ap ut va ngon ut!)
         fun isExtended(tipIdx: Int, pipIdx: Int): Boolean {
             val dTip = hypot(lm[tipIdx].x() - wrist.x(), lm[tipIdx].y() - wrist.y())
             val dPip = hypot(lm[pipIdx].x() - wrist.x(), lm[pipIdx].y() - wrist.y())
-            return dTip > dPip * 1.15f && lm[tipIdx].y() < lm[pipIdx].y() + 0.03f
+            return dTip > dPip * 1.06f && lm[tipIdx].y() < lm[pipIdx].y() + 0.02f
         }
 
         val indexUp = isExtended(8, 6)
         val middleUp = isExtended(12, 10)
         val ringUp = isExtended(16, 14)
         val pinkyUp = isExtended(20, 18)
-        val thumbOut = hypot(thumbTip.x() - pinkyMcp.x(), thumbTip.y() - pinkyMcp.y()) > handScale * 1.18f
+        val thumbOut = hypot(thumbTip.x() - pinkyMcp.x(), thumbTip.y() - pinkyMcp.y()) > handScale * 1.15f
 
         val fingersUpCount = (if (indexUp) 1 else 0) + (if (middleUp) 1 else 0) + (if (ringUp) 1 else 0) + (if (pinkyUp) 1 else 0)
 
-        // 1. KIEM TRA CHUYEN DONG NHANH (PHAY TAY LEN / XUONG / TRAI / PHAI & VAY TAY CHAO)
+        // 1. KIEM TRA CHUYEN DONG NHANH (CHI khi xoe tay >= 3 ngon va phay nhanh -> khong bao gio nham luc gio 1-2-3 ngon!)
         val cx = middleMcp.x()
         val cy = middleMcp.y()
         if (histCount < histX.size) {
@@ -330,15 +330,15 @@ class CameraGestureController(
             histY[histY.size - 1] = cy
         }
 
-        if (histCount >= 3 && (now - lastTriggerMs) >= SWIPE_COOLDOWN_MS) {
+        if (histCount >= 4 && fingersUpCount >= 3 && (now - lastTriggerMs) >= SWIPE_COOLDOWN_MS) {
             val dx = histX[histCount - 1] - histX[0]
             val dy = histY[histCount - 1] - histY[0]
             val adx = abs(dx)
             val ady = abs(dy)
 
-            if (adx > 0.18f && adx > ady * 1.35f) {
+            if (adx > 0.21f && adx > ady * 1.35f) {
                 val dir = if (dx > 0f) 1 else -1
-                if (fingersUpCount >= 3 && lastHorizDir != 0 && lastHorizDir != dir && (now - lastHorizTimeMs) < 800L) {
+                if (lastHorizDir != 0 && lastHorizDir != dir && (now - lastHorizTimeMs) < 850L) {
                     lastHorizDir = 0
                     histCount = 0
                     candidatePose = null
@@ -353,7 +353,7 @@ class CameraGestureController(
                 candidateFrames = 0
                 emitGesture(if (dir > 0) AirGesture.SWIPE_RIGHT else AirGesture.SWIPE_LEFT, now)
                 return
-            } else if (ady > 0.16f && ady > adx * 1.35f) {
+            } else if (ady > 0.20f && ady > adx * 1.35f) {
                 histCount = 0
                 lastHorizDir = 0
                 candidatePose = null
@@ -370,13 +370,12 @@ class CameraGestureController(
         }
 
         // 2. KIEM TRA TU THE BAN TAY TINH (PINCH, CHI XUONG, CHI LEN TROI, NAM TAY, LUNG BAN TAY, 1-2-3-4 NGON)
-        val minPinchDist = minOf(
-            hypot(thumbTip.x() - indexTip.x(), thumbTip.y() - indexTip.y()),
-            hypot(thumbTip.x() - middleTip.x(), thumbTip.y() - middleTip.y()),
-            hypot(thumbTip.x() - ringTip.x(), thumbTip.y() - ringTip.y()),
-            hypot(thumbTip.x() - pinkyTip.x(), thumbTip.y() - pinkyTip.y())
-        )
-        val isPinch = (minPinchDist < handScale * 0.36f) && (fingersUpCount >= 1)
+        // Chi tinh Pinch khi ngon cai chup vao ngon tro/giua dang DUA LEN (tranh nham khi ngon giua dang gap xuong luc gio 1 ngon!)
+        val pinchIndex = hypot(thumbTip.x() - indexTip.x(), thumbTip.y() - indexTip.y()) < handScale * 0.34f &&
+            indexTip.y() < indexMcp.y() + 0.02f
+        val pinchMiddle = hypot(thumbTip.x() - middleTip.x(), thumbTip.y() - middleTip.y()) < handScale * 0.34f &&
+            middleTip.y() < middleMcp.y() + 0.02f && indexUp
+        val isPinch = (pinchIndex || pinchMiddle) && (fingersUpCount >= 1)
 
         // Chi ngon tro xuong dat (dau ngon tro thap hon khop goc & co tay)
         val indexPointingDown = (indexTip.y() > indexMcp.y() + handScale * 0.45f) &&
