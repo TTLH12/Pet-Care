@@ -121,6 +121,9 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
                 }
             }
         }
+        PlatformStore.onFindNodeByKeywords = { keywords ->
+            findNodeByKeywords(keywords)
+        }
         updateLockOverlayVisibility()
     }
 
@@ -181,6 +184,7 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         PlatformStore.onDispatchMischiefGesture = null
         PlatformStore.onDispatchRealTap = null
         PlatformStore.onGlobalAction = null
+        PlatformStore.onFindNodeByKeywords = null
         PlatformStore.isDispatchingGesture = false
         handler.removeCallbacks(scanRunnable)
         hideLockOverlay()
@@ -808,6 +812,51 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
                 PlatformStore.isDispatchingGesture = false
             }
         }, 80L)
+    }
+
+    private fun findNodeByKeywords(keywords: List<String>): ToggleTarget? {
+        val root = try { rootInActiveWindow } catch (_: Exception) { null } ?: return null
+        val dm = resources.displayMetrics
+        val sw = dm.widthPixels.toFloat()
+        val sh = dm.heightPixels.toFloat()
+        val rect = Rect()
+        val lowerKeys = keywords.map { it.lowercase() }
+        return searchNodeRecursive(root, lowerKeys, rect, sw, sh, depth = 0)
+    }
+
+    private fun searchNodeRecursive(
+        node: AccessibilityNodeInfo?,
+        lowerKeys: List<String>,
+        rect: Rect,
+        sw: Float,
+        sh: Float,
+        depth: Int
+    ): ToggleTarget? {
+        if (node == null || depth > 8) return null
+        if (!node.isVisibleToUser) return null
+
+        val txt = node.text?.toString()?.trim().orEmpty()
+        val desc = node.contentDescription?.toString()?.trim().orEmpty()
+        val combined = "$txt $desc".lowercase()
+        if (combined.isNotBlank() && lowerKeys.any { combined.contains(it) }) {
+            node.getBoundsInScreen(rect)
+            if (rect.width() >= 28 && rect.height() >= 28 && rect.top > sh * 0.05f && rect.bottom < sh * 0.94f) {
+                val label = txt.ifEmpty { desc }.take(24)
+                return ToggleTarget(
+                    rect.exactCenterX().coerceIn(36f, sw - 36f),
+                    rect.exactCenterY().coerceIn(sh * 0.08f, sh * 0.90f),
+                    label
+                )
+            }
+        }
+
+        val limit = node.childCount.coerceAtMost(24)
+        for (i in 0 until limit) {
+            val child = try { node.getChild(i) } catch (_: Exception) { null }
+            val hit = searchNodeRecursive(child, lowerKeys, rect, sw, sh, depth + 1)
+            if (hit != null) return hit
+        }
+        return null
     }
 
     private fun collectToggleTargets(

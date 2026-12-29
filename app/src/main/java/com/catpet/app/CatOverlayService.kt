@@ -71,6 +71,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
     private var nextMischiefMs = 0L
     private var nextRobloxReadMs = 0L
     private var nextAutoExploreMs = 0L
+    private var isOpeningAppSequence = false
 
     private var overlayView: OverlayCatView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -770,19 +771,110 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                 if (engine.isHumanoid) engine.saySpeech("Về màn hình chính!", 2.2f)
                 PlatformStore.onGlobalAction?.invoke(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
             }
-            AirGesture.FINGER_1_ZALO -> launchAllowedApp(listOf("com.zing.zalo"), "Zalo")
-            AirGesture.FINGER_2_FACEBOOK -> launchAllowedApp(listOf("com.facebook.katana", "com.facebook.lite"), "Facebook")
-            AirGesture.FINGER_3_MESSENGER -> launchAllowedApp(listOf("com.facebook.orca", "com.facebook.mlite"), "Messenger")
-            AirGesture.FINGER_4_PETSCARE -> launchAllowedApp(listOf(packageName), "Pets-Care")
+            AirGesture.FINGER_1_ZALO -> animatedOpenApp(
+                appNames = listOf("zalo"),
+                folderHints = listOf("societies", "social", "mạng xã hội", "chat", "nhắn tin"),
+                fallbackPackages = listOf("com.zing.zalo"),
+                displayLabel = "Zalo"
+            )
+            AirGesture.FINGER_2_FACEBOOK -> animatedOpenApp(
+                appNames = listOf("facebook", "fb lite"),
+                folderHints = listOf("societies", "social", "mạng xã hội"),
+                fallbackPackages = listOf("com.facebook.katana", "com.facebook.lite"),
+                displayLabel = "Facebook"
+            )
+            AirGesture.FINGER_3_MESSENGER -> animatedOpenApp(
+                appNames = listOf("messenger"),
+                folderHints = listOf("societies", "social", "mạng xã hội", "chat", "nhắn tin"),
+                fallbackPackages = listOf("com.facebook.orca", "com.facebook.mlite"),
+                displayLabel = "Messenger"
+            )
+            AirGesture.FINGER_4_PETSCARE -> animatedOpenApp(
+                appNames = listOf("pets-care", "mèo sticker"),
+                folderHints = emptyList(),
+                fallbackPackages = listOf(packageName),
+                displayLabel = "Pets-Care"
+            )
         }
     }
 
-    private fun launchAllowedApp(packages: List<String>, label: String) {
+    /**
+     * Chuoi hoat canh mo app nhu nguoi that:
+     * Ve Home -> Vuot len mo Menu App -> Tim & bam thu muc (vd Societies) -> Tim & bam icon app!
+     */
+    private fun animatedOpenApp(
+        appNames: List<String>,
+        folderHints: List<String>,
+        fallbackPackages: List<String>,
+        displayLabel: String
+    ) {
+        if (isOpeningAppSequence) return
+        isOpeningAppSequence = true
+        val w = engine.worldW
+        val h = engine.worldH
+        engine.showEmote("🚀", 1.8f)
+        if (engine.isHumanoid) engine.saySpeech("Đi mở $displayLabel nha!", 2.8f)
+
+        // Buoc 1: Ve man hinh chinh (neu chua o Launcher)
+        val onLauncher = PlatformStore.activeAppPackage.contains("launcher", true)
+        if (!onLauncher) {
+            PlatformStore.onGlobalAction?.invoke(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+        }
+
+        // Buoc 2: Vuot len de mo Menu ung dung (App Drawer)
+        val step2Delay = if (onLauncher) 120L else 550L
+        mainHandler.postDelayed({
+            engine.instantPushUi(w * 0.50f, h * 0.78f, w * 0.50f, h * 0.24f)
+
+            // Buoc 3: Tim icon app truc tiep hoac tim thu muc chua app (vd: Societies)
+            mainHandler.postDelayed({
+                val directIcon = PlatformStore.onFindNodeByKeywords?.invoke(appNames)
+                if (directIcon != null) {
+                    engine.startApproachTapToggle(directIcon)
+                    mainHandler.postDelayed({ isOpeningAppSequence = false }, 1800L)
+                    return@postDelayed
+                }
+
+                val folderNode = if (folderHints.isNotEmpty()) {
+                    PlatformStore.onFindNodeByKeywords?.invoke(folderHints)
+                } else null
+
+                if (folderNode != null) {
+                    if (engine.isHumanoid) engine.saySpeech("Vào thư mục ${folderNode.label} nè!", 2.4f)
+                    engine.startApproachTapToggle(folderNode)
+                    // Buoc 4: Sau khi bam mo thu muc -> tim va bam icon app ben trong thu muc!
+                    mainHandler.postDelayed({
+                        val innerIcon = PlatformStore.onFindNodeByKeywords?.invoke(appNames)
+                        if (innerIcon != null) {
+                            engine.startApproachTapToggle(innerIcon)
+                            mainHandler.postDelayed({ isOpeningAppSequence = false }, 1800L)
+                        } else {
+                            fallbackLaunchApp(fallbackPackages)
+                            isOpeningAppSequence = false
+                        }
+                    }, 1750L)
+                } else {
+                    // Thu vuot sang trang 2 cua Menu App de tim icon!
+                    engine.instantPushUi(w * 0.84f, h * 0.50f, w * 0.16f, h * 0.50f)
+                    mainHandler.postDelayed({
+                        val page2Icon = PlatformStore.onFindNodeByKeywords?.invoke(appNames)
+                        if (page2Icon != null) {
+                            engine.startApproachTapToggle(page2Icon)
+                            mainHandler.postDelayed({ isOpeningAppSequence = false }, 1800L)
+                        } else {
+                            fallbackLaunchApp(fallbackPackages)
+                            isOpeningAppSequence = false
+                        }
+                    }, 1050L)
+                }
+            }, 850L)
+        }, step2Delay)
+    }
+
+    private fun fallbackLaunchApp(packages: List<String>) {
         for (pkg in packages) {
             val intent = try { packageManager.getLaunchIntentForPackage(pkg) } catch (_: Exception) { null }
             if (intent != null) {
-                engine.showEmote("🚀", 1.8f)
-                if (engine.isHumanoid) engine.saySpeech("Mở $label cho bạn ngay!", 2.8f)
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 try {
                     startActivity(intent)
@@ -791,7 +883,6 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                 return
             }
         }
-        engine.showEmote("❓", 1.6f)
     }
 
     private fun syncPetCount() {

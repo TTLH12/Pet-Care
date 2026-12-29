@@ -143,6 +143,9 @@ object PlatformStore {
     var onGlobalAction: ((Int) -> Unit)? = null
 
     @Volatile
+    var onFindNodeByKeywords: ((List<String>) -> ToggleTarget?)? = null
+
+    @Volatile
     var toggleTargets: List<ToggleTarget> = emptyList()
 
     /**

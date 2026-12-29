@@ -57,8 +57,8 @@ class CameraGestureController(
         private const val TAG = "CamGesture"
         private const val MODEL_ASSET = "hand_landmarker.task"
         private const val MIN_FRAME_INTERVAL_MS = 65L // ~15 FPS cuc nhay nhung van mat may!
-        private const val SWIPE_COOLDOWN_MS = 550L
-        private const val POSE_COOLDOWN_MS = 850L
+        private const val SWIPE_COOLDOWN_MS = 600L
+        private const val POSE_COOLDOWN_MS = 1600L
         private const val OUT_W = 240
         private const val OUT_H = 320
     }
@@ -127,9 +127,9 @@ class CameraGestureController(
                 .setBaseOptions(baseOptions)
                 .setRunningMode(RunningMode.IMAGE)
                 .setNumHands(1)
-                .setMinHandDetectionConfidence(0.32f)
-                .setMinHandPresenceConfidence(0.32f)
-                .setMinTrackingConfidence(0.30f)
+                .setMinHandDetectionConfidence(0.58f)
+                .setMinHandPresenceConfidence(0.55f)
+                .setMinTrackingConfidence(0.50f)
                 .build()
             handLandmarker = HandLandmarker.createFromOptions(context, options)
             rgbBitmap = Bitmap.createBitmap(OUT_W, OUT_H, Bitmap.Config.ARGB_8888)
@@ -374,6 +374,13 @@ class CameraGestureController(
                 emitGesture(if (dy < 0f) AirGesture.SWIPE_UP else AirGesture.SWIPE_DOWN, now)
                 return
             }
+        }
+
+        // Bo qua ban tay qua nho o xa / tay cam dien thoai o sat mep duoi -> het bao nham mo Pets-Care!
+        if (handScale < 0.16f || middleMcp.y() > 0.78f) {
+            candidatePose = null
+            candidateFrames = 0
+            return
         }
 
         // Neu tay DANG DI CHUYEN -> tuyet doi KHONG nhan dien tu the tinh (tranh mo nham Pets-Care / Zalo luc dang phay tay!)
