@@ -70,6 +70,7 @@ class MainActivity : Activity() {
     private lateinit var swCalmTyping: Switch
     private lateinit var swRealMischief: Switch
     private lateinit var btnTestMischief: Button
+    private lateinit var swCameraGesture: Switch
     private lateinit var swAutoUpdate: Switch
     private lateinit var btnCheckUpdate: Button
     private lateinit var btnToggleAi: Button
@@ -82,6 +83,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val REQ_PICK_BG = 301
+        private const val REQ_CAMERA = 302
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -197,6 +199,7 @@ class MainActivity : Activity() {
         swCalmTyping = findViewById(R.id.swCalmTyping)
         swRealMischief = findViewById(R.id.swRealMischief)
         btnTestMischief = findViewById(R.id.btnTestMischief)
+        swCameraGesture = findViewById(R.id.swCameraGesture)
         swAutoUpdate = findViewById(R.id.swAutoUpdate)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
         btnToggleAi = findViewById(R.id.btnToggleAi)
@@ -519,6 +522,20 @@ class MainActivity : Activity() {
                 eng.startApproachMischief(target)
             }, 1800L)
         }
+        swCameraGesture.isChecked = CatPrefs.isCameraGestureEnabled(this)
+        swCameraGesture.setOnCheckedChangeListener { _, isChecked ->
+            if (isChecked) {
+                if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    swCameraGesture.isChecked = false
+                    requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_CAMERA)
+                    return@setOnCheckedChangeListener
+                }
+                CatPrefs.setCameraGestureEnabled(this, true)
+                Toast.makeText(this, "Đã bật điều khiển bằng cử chỉ Camera! Hãy phất tay lên/xuống/trái/phải trước camera trước.", Toast.LENGTH_LONG).show()
+            } else {
+                CatPrefs.setCameraGestureEnabled(this, false)
+            }
+        }
         swAutoUpdate.isChecked = CatPrefs.isAutoUpdateEnabled(this)
         swAutoUpdate.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setAutoUpdateEnabled(this, isChecked) }
         btnCheckUpdate.setOnClickListener { checkForUpdates(silent = false) }
@@ -645,6 +662,14 @@ class MainActivity : Activity() {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == 200 && Settings.canDrawOverlays(this) && !CatPrefs.isOverlayRunning(this)) {
             startOverlayService()
+        } else if (requestCode == REQ_CAMERA) {
+            if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                CatPrefs.setCameraGestureEnabled(this, true)
+                swCameraGesture.isChecked = true
+                Toast.makeText(this, "Đã cấp quyền Camera & bật điều khiển bằng cử chỉ tay!", Toast.LENGTH_LONG).show()
+            } else {
+                Toast.makeText(this, "Cần cấp quyền Camera trước để nhận diện cử chỉ tay.", Toast.LENGTH_SHORT).show()
+            }
         }
     }
 

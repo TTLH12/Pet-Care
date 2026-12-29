@@ -689,7 +689,7 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
             android.util.Log.d("PetMischief", "Skip gesture: screenOff or locked")
             return
         }
-        if (!CatPrefs.isRealMischiefEnabled(this)) return
+        if (!CatPrefs.isRealMischiefEnabled(this) && !CatPrefs.isCameraGestureEnabled(this)) return
         if (!PlatformStore.activeAppSafeForAi) {
             android.util.Log.d("PetMischief", "Skip gesture: sensitive app ${PlatformStore.activeAppPackage}")
             return

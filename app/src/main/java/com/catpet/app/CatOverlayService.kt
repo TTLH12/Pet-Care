@@ -55,6 +55,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
     private val renderer2 = CatCanvasRenderer()
     private var petCount = 1
     private var musicMonitor: MusicMonitor? = null
+    private var cameraGesture: CameraGestureController? = null
     private var isCharging = false
     private var batteryPct = 100
     private var lastReminderMs = SystemClock.uptimeMillis()
@@ -118,12 +119,14 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                 }
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenOn = false
+                    cameraGesture?.stop()
                     Choreographer.getInstance().removeFrameCallback(this@CatOverlayService)
                     scheduleNextPeek()
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     isScreenOn = true
                     mainHandler.removeCallbacks(peekRunnable)
+                    syncCameraGesture()
                     lastFrameNs = 0L
                     Choreographer.getInstance().postFrameCallback(this@CatOverlayService)
                 }
@@ -152,6 +155,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
                 engine2.speedMultiplier = sp
             }
             CatPrefs.KEY_PET_COUNT -> syncPetCount()
+            CatPrefs.KEY_CAMERA_GESTURE -> syncCameraGesture()
             CatPrefs.KEY_EYE_COLOR_2, CatPrefs.KEY_CAT_COLOR_2, CatPrefs.KEY_SPECIES_2, CatPrefs.KEY_ACCESSORY_2,
             CatPrefs.KEY_RBX_SKIN_2, CatPrefs.KEY_RBX_SHIRT_2, CatPrefs.KEY_RBX_PANTS_2, CatPrefs.KEY_RBX_HAIR_2, CatPrefs.KEY_RBX_FACE_2 -> applyPartnerAppearance()
             CatPrefs.KEY_SIZE, CatPrefs.KEY_INTERACTIVE -> rebuildOverlayWindow()
@@ -210,6 +214,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         PlatformStore.overlayServiceActive = true
         PlatformStore.onPeekStateChanged?.invoke()
         musicMonitor = MusicMonitor(this).also { it.start() }
+        syncCameraGesture()
         rebuildOverlayWindow()
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -256,7 +261,13 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            val hasCam = checkSelfPermission(android.Manifest.permission.CAMERA) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            val fgsType = if (hasCam) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            }
+            startForeground(NOTIF_ID, notification, fgsType)
         } else {
             startForeground(NOTIF_ID, notification)
         }
@@ -659,6 +670,64 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
 
+    private fun syncCameraGesture() {
+        val want = isScreenOn && CatPrefs.isCameraGestureEnabled(this)
+        if (want) {
+            if (cameraGesture == null) {
+                cameraGesture = CameraGestureController(this) { gesture ->
+                    handleAirGesture(gesture)
+                }
+            }
+            cameraGesture?.start()
+        } else {
+            cameraGesture?.stop()
+        }
+    }
+
+    private fun handleAirGesture(gesture: AirGesture) {
+        if (!isScreenOn) return
+        val w = engine.worldW
+        val h = engine.worldH
+        when (gesture) {
+            AirGesture.SWIPE_UP -> {
+                engine.showEmote("⬆️", 1.4f)
+                engine.startApproachMischief(MischiefTarget(w * 0.52f, h * 0.68f, w * 0.52f, h * 0.24f, "scroll"))
+            }
+            AirGesture.SWIPE_DOWN -> {
+                engine.showEmote("⬇️", 1.4f)
+                engine.startApproachMischief(MischiefTarget(w * 0.52f, h * 0.26f, w * 0.52f, h * 0.70f, "scroll"))
+            }
+            AirGesture.SWIPE_LEFT -> {
+                engine.showEmote("⬅️", 1.4f)
+                engine.startApproachMischief(MischiefTarget(w * 0.80f, h * 0.50f, w * 0.20f, h * 0.50f, "scroll"))
+            }
+            AirGesture.SWIPE_RIGHT -> {
+                engine.showEmote("➡️", 1.4f)
+                engine.startApproachMischief(MischiefTarget(w * 0.20f, h * 0.50f, w * 0.80f, h * 0.50f, "scroll"))
+            }
+            AirGesture.WAVE_HELLO -> {
+                if (engine.isHumanoid) {
+                    engine.triggerHumanWave()
+                    engine.saySpeech("Chào bạn nha! 👋", 3.2f)
+                } else {
+                    engine.tapCat()
+                    engine.showEmote("❤", 2.0f)
+                }
+                if (petCount >= 2) {
+                    if (engine2.isHumanoid) engine2.triggerHumanWave() else engine2.tapCat()
+                }
+            }
+            AirGesture.HOLD_STOP -> {
+                engine.showEmote("✋", 2.0f)
+                engine.petCat()
+                if (petCount >= 2) {
+                    engine2.showEmote("✋", 2.0f)
+                    engine2.petCat()
+                }
+            }
+        }
+    }
+
     private fun syncPetCount() {
         petCount = CatPrefs.getPetCount(this)
         if (petCount >= 2) {
@@ -704,6 +773,8 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         mainHandler.removeCallbacks(peekRunnable)
         musicMonitor?.stop()
         musicMonitor = null
+        cameraGesture?.stop()
+        cameraGesture = null
         Choreographer.getInstance().removeFrameCallback(this)
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
         sensorManager?.unregisterListener(this)

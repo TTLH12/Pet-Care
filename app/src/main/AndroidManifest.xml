@@ -7,6 +7,10 @@
     <!-- Quyen giu service chay nen on dinh -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <!-- Quyen camera truoc de nhan dien cu chi tay (chi bat khi nguoi dung chon) -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
     <!-- Thong bao trang thai tren Android 13+ -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Danh thuc nhe man hinh OLED khi bat tinh nang meo ngoi len ngam -->
@@ -38,7 +42,7 @@
             android:name=".CatOverlayService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="specialUse">
+            android:foregroundServiceType="specialUse|camera">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Hien thi chu meo sticker di tu do tren man hinh khi nguoi dung bat tinh nang thu cung ao" />
