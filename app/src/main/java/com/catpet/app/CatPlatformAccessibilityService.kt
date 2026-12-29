@@ -1,6 +1,7 @@
 package com.catpet.app
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -8,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Canvas
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.os.Build
@@ -105,6 +107,9 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         PlatformStore.onPeekStateChanged = {
             handler.post { updateLockOverlayVisibility() }
         }
+        PlatformStore.onDispatchMischiefGesture = { sx, sy, ex, ey, durMs ->
+            handler.post { dispatchRealGesture(sx, sy, ex, ey, durMs) }
+        }
         updateLockOverlayVisibility()
     }
 
@@ -161,6 +166,8 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
 
     override fun onDestroy() {
         PlatformStore.onPeekStateChanged = null
+        PlatformStore.onDispatchMischiefGesture = null
+        PlatformStore.isDispatchingGesture = false
         handler.removeCallbacks(scanRunnable)
         hideLockOverlay()
         try {
@@ -442,8 +449,10 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
             }
         }
         // Dong bo vi tri ca 2 o bat cham TYPE_ACCESSIBILITY_OVERLAY bam sat Be 1 va Be 2!
-        syncTouchCatcher(touchCatcherView, touchCatcherLp, PlatformStore.sharedEngine, !locked && PlatformStore.overlayServiceActive && CatPrefs.isInteractive(this))
-        syncTouchCatcher(touchCatcherView2, touchCatcherLp2, PlatformStore.sharedEngine2, !locked && PlatformStore.overlayServiceActive && CatPrefs.isInteractive(this))
+        // Khi dang phong cu chi that (dispatchGesture) -> tam ne o bat cham de cu chi di xuyen xuong app ben duoi!
+        val catchActive = !locked && PlatformStore.overlayServiceActive && CatPrefs.isInteractive(this) && !PlatformStore.isDispatchingGesture
+        syncTouchCatcher(touchCatcherView, touchCatcherLp, PlatformStore.sharedEngine, catchActive)
+        syncTouchCatcher(touchCatcherView2, touchCatcherLp2, PlatformStore.sharedEngine2, catchActive)
 
         lockView?.invalidate()
         Choreographer.getInstance().postFrameCallback(this)
@@ -527,6 +536,7 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
         val maxH = sh * 0.34f
 
         val found = ArrayList<PlatformLedge>(16)
+        val mischiefFound = ArrayList<MischiefTarget>(8)
         val rect = Rect()
 
         var imeTop = Float.MAX_VALUE
@@ -558,6 +568,18 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
                                 wb.top in 0..(sh * 0.85f).toInt()
                             if (isFloatingBubble) {
                                 bubbleFound = PlatformLedge(wb.left.toFloat(), wb.right.toFloat(), wb.top.toFloat(), isNotification = true)
+                                val bx = wb.exactCenterX()
+                                val by = wb.exactCenterY()
+                                val pushDy = if (by < sh * 0.5f) 180f else -180f
+                                mischiefFound.add(
+                                    MischiefTarget(
+                                        startX = bx,
+                                        startY = by,
+                                        endX = bx,
+                                        endY = (by + pushDy).coerceIn(sh * 0.14f, sh * 0.78f),
+                                        kind = "bubble"
+                                    )
+                                )
                             }
                             roots.add(r)
                         }
@@ -593,9 +615,15 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
                 activePkg = pkg
             }
             collectLedges(root, rect, sw, minW, minTop, maxTop, minH, maxH, isSystemUi, depth = 0, out = found)
+            if (!isSystemUi && !isSidePanel && CatPrefs.isRealMischiefEnabled(this)) {
+                collectMischiefTargets(root, rect, sw, sh, depth = 0, out = mischiefFound)
+            }
             if (canKeyword && keywordHit.isEmpty() && !isSystemUi && !isSidePanel) {
                 keywordHit = detectFunKeyword(root, depth = 0)
             }
+        }
+        if (activePkg.isNotEmpty()) {
+            PlatformStore.activeAppPackage = activePkg
         }
         if (screenAwareOn && activePkg.isNotEmpty() && activePkg != lastAppPkg) {
             lastAppPkg = activePkg
@@ -626,8 +654,106 @@ class CatPlatformAccessibilityService : AccessibilityService(), Choreographer.Fr
             .filter { it.isNotification && it.width >= sw * 0.45f && it.top <= sh * 0.32f }
             .minByOrNull { it.top }
         PlatformStore.latestNotifTarget = bestBanner
+        PlatformStore.mischiefTargets = mischiefFound
 
         PlatformStore.update(found)
+    }
+
+    private fun dispatchRealGesture(sx: Float, sy: Float, ex: Float, ey: Float, durationMs: Long) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return
+        if (!isScreenOn || keyguardManager?.isKeyguardLocked == true) return
+        if (!CatPrefs.isRealMischiefEnabled(this)) return
+        if (!PlatformStore.activeAppSafeForAi) return
+
+        val dm = resources.displayMetrics
+        val x1 = sx.coerceIn(24f, dm.widthPixels - 24f)
+        val y1 = sy.coerceIn(dm.heightPixels * 0.10f, dm.heightPixels * 0.86f)
+        val x2 = ex.coerceIn(24f, dm.widthPixels - 24f)
+        val y2 = ey.coerceIn(dm.heightPixels * 0.10f, dm.heightPixels * 0.86f)
+        val dur = durationMs.coerceIn(320L, 1100L)
+
+        PlatformStore.isDispatchingGesture = true
+        syncTouchCatcher(touchCatcherView, touchCatcherLp, null, false)
+        syncTouchCatcher(touchCatcherView2, touchCatcherLp2, null, false)
+
+        val path = Path().apply {
+            moveTo(x1, y1)
+            lineTo(x2, y2)
+        }
+        val stroke = GestureDescription.StrokeDescription(path, 0L, dur)
+        val desc = GestureDescription.Builder().addStroke(stroke).build()
+        val releaseRunnable = Runnable { PlatformStore.isDispatchingGesture = false }
+        handler.postDelayed(releaseRunnable, dur + 250L)
+
+        try {
+            val ok = dispatchGesture(desc, object : GestureResultCallback() {
+                override fun onCompleted(gestureDescription: GestureDescription?) {
+                    handler.removeCallbacks(releaseRunnable)
+                    PlatformStore.isDispatchingGesture = false
+                }
+
+                override fun onCancelled(gestureDescription: GestureDescription?) {
+                    handler.removeCallbacks(releaseRunnable)
+                    PlatformStore.isDispatchingGesture = false
+                }
+            }, null)
+            if (!ok) {
+                handler.removeCallbacks(releaseRunnable)
+                PlatformStore.isDispatchingGesture = false
+            }
+        } catch (_: Exception) {
+            handler.removeCallbacks(releaseRunnable)
+            PlatformStore.isDispatchingGesture = false
+        }
+    }
+
+    private fun collectMischiefTargets(
+        node: AccessibilityNodeInfo?,
+        rect: Rect,
+        sw: Float,
+        sh: Float,
+        depth: Int,
+        out: MutableList<MischiefTarget>
+    ) {
+        if (node == null || depth > 5 || out.size >= 8) return
+        if (!node.isVisibleToUser) return
+
+        node.getBoundsInScreen(rect)
+        val w = rect.width().toFloat()
+        val h = rect.height().toFloat()
+        val cls = node.className?.toString().orEmpty()
+
+        // 1. Thanh truot (SeekBar / Slider) -> be chay toi keo nhe qua lai!
+        if ((cls.contains("SeekBar", true) || cls.contains("Slider", true)) &&
+            w >= sw * 0.25f && rect.top > sh * 0.14f && rect.bottom < sh * 0.86f
+        ) {
+            val cy = rect.exactCenterY()
+            val sx = rect.exactCenterX()
+            val delta = (w * 0.24f).coerceIn(70f, 160f)
+            val ex = if (sx + delta < rect.right - 20f) sx + delta else (sx - delta).coerceAtLeast(rect.left + 20f)
+            out.add(MischiefTarget(sx, cy, ex, cy, "slider"))
+        }
+        // 2. Vung cuon (RecyclerView, ScrollView, ListView, WebView, ViewPager...) -> be chay toi vuot/day nhe!
+        else if (node.isScrollable && w >= sw * 0.45f && h >= sh * 0.24f) {
+            val cx = rect.exactCenterX().coerceIn(sw * 0.28f, sw * 0.72f)
+            val cy = rect.exactCenterY().coerceIn(sh * 0.28f, sh * 0.68f)
+            val isHorizontal = cls.contains("ViewPager", true) || cls.contains("Horizontal", true)
+            if (isHorizontal) {
+                val dx = (sw * 0.28f).coerceIn(180f, 320f)
+                out.add(MischiefTarget(cx + dx * 0.4f, cy, cx - dx * 0.6f, cy, "scroll"))
+            } else {
+                val dy = (sh * 0.15f).coerceIn(200f, 340f)
+                out.add(MischiefTarget(cx, cy + dy * 0.45f, cx, cy - dy * 0.55f, "scroll"))
+            }
+        }
+
+        val limit = node.childCount.coerceAtMost(10)
+        for (i in 0 until limit) {
+            val child = try { node.getChild(i) } catch (_: Exception) { null }
+            if (child != null) {
+                collectMischiefTargets(child, rect, sw, sh, depth + 1, out)
+            }
+        }
     }
 
     private fun collectLedges(

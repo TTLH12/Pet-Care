@@ -25,6 +25,17 @@ data class PlatformLedge(
 }
 
 /**
+ * Mot muc tieu tuong tac that tren man hinh (vung cuon, thanh truot, bong bong chat...) de thu cung chay toi day/keo.
+ */
+data class MischiefTarget(
+    val startX: Float,
+    val startY: Float,
+    val endX: Float,
+    val endY: Float,
+    val kind: String // "scroll", "slider", "bubble"
+)
+
+/**
  * Kho luu nhe cac be mat UI tren man hinh theo thoi gian thuc, chia se giua AccessibilityService va CatOverlayService.
  */
 object PlatformStore {
@@ -91,6 +102,18 @@ object PlatformStore {
 
     @Volatile
     var activeAppSafeForAi: Boolean = true
+
+    @Volatile
+    var activeAppPackage: String = ""
+
+    @Volatile
+    var mischiefTargets: List<MischiefTarget> = emptyList()
+
+    @Volatile
+    var isDispatchingGesture: Boolean = false
+
+    @Volatile
+    var onDispatchMischiefGesture: ((Float, Float, Float, Float, Long) -> Unit)? = null
 
     fun update(newLedges: List<PlatformLedge>) {
         // Loc trung lap gan nhau theo truc Y de tranh chong cheo qua day

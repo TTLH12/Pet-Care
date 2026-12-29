@@ -28,7 +28,8 @@ enum class CatState {
     TRIP_FALL,
     ROLL_PLAY,
     DANCE_MUSIC,
-    WATCH_SCREEN
+    WATCH_SCREEN,
+    PUSH_UI
 }
 
 data class CatParticle(
@@ -104,6 +105,17 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
     var tapBlend: Float = 0f
     var danceBlend: Float = 0f
     var backViewBlend: Float = 0f
+    var pushBlend: Float = 0f
+    var pushPhase: Float = 0f
+    private var pendingMischief: MischiefTarget? = null
+    private var pushStartX: Float = 0f
+    private var pushStartY: Float = 0f
+    private var pushEndX: Float = 0f
+    private var pushEndY: Float = 0f
+    private var pushDuration: Float = 0.72f
+    private var pushElapsed: Float = 0f
+    private var pushGestureFired: Boolean = false
+    var onPushGestureTrigger: ((Float, Float, Float, Float, Long) -> Unit)? = null
 
     // Bong bong loi thoai AI (Cap do 2)
     var speechText: String = ""
@@ -239,6 +251,17 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         saySpeech(comment, 4.8f)
         targetYaw = 0f
         setState(CatState.WATCH_SCREEN, 4.4f)
+    }
+
+    fun startApproachMischief(target: MischiefTarget) {
+        if (state == CatState.HELD || state == CatState.FALL || state == CatState.DANCE_MUSIC || state == CatState.PUSH_UI) return
+        pendingMischief = target
+        activePlatform = null
+        hasExternalTarget = true
+        targetX = target.startX.coerceIn(marginX, max(marginX, worldW - marginX))
+        targetY = target.startY.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+        showEmote("👀", 1.5f)
+        setState(CatState.TROT, 3.6f)
     }
 
     fun showEmote(symbol: String, duration: Float = 2.4f) {
@@ -603,6 +626,28 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
                 val baseSpeed = (if (state == CatState.TROT) 155f else 72f) * unitScale * speedMultiplier
 
                 if (dist < 14f * unitScale || stateTimer <= 0f) {
+                    val mischief = pendingMischief
+                    if (mischief != null) {
+                        pendingMischief = null
+                        hasExternalTarget = false
+                        if (dist < 42f * unitScale) {
+                            pushStartX = mischief.startX.coerceIn(marginX, max(marginX, worldW - marginX))
+                            pushStartY = mischief.startY.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+                            pushEndX = mischief.endX.coerceIn(marginX, max(marginX, worldW - marginX))
+                            pushEndY = mischief.endY.coerceIn(marginTop, max(marginTop, worldH - marginBottom))
+                            pushDuration = 0.72f
+                            pushElapsed = 0f
+                            pushPhase = 0f
+                            pushGestureFired = false
+                            val pdx = mischief.endX - mischief.startX
+                            targetYaw = if (abs(pdx) > 18f) (if (pdx >= 0f) 0.92f else -0.92f) else (if (bodyYaw >= 0f) 0.75f else -0.75f)
+                            showEmote("💦", 1.3f)
+                            setState(CatState.PUSH_UI, pushDuration + 0.34f)
+                        } else {
+                            pickNextCalmState()
+                        }
+                        return
+                    }
                     val landedOnLedge = activePlatform != null && !hasExternalTarget
                     hasExternalTarget = false
                     if (landedOnLedge && rng.nextFloat() < 0.62f) {
@@ -718,6 +763,42 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
                 lookY = damp(lookY, -0.25f, 5f, dt)
                 if (stateTimer <= 0f) {
                     setState(CatState.SIT, 2.0f)
+                }
+            }
+            CatState.PUSH_UI -> {
+                // Gong minh day / keo man hinh cung luc voi cu chi Accessibility that!
+                pushPhase += dt * 11f
+                pushElapsed += dt
+                vx = 0f
+                vy = 0f
+                val braceTime = 0.20f
+                if (pushElapsed >= braceTime && !pushGestureFired) {
+                    pushGestureFired = true
+                    onPushGestureTrigger?.invoke(
+                        pushStartX,
+                        pushStartY,
+                        pushEndX,
+                        pushEndY,
+                        (pushDuration * 1000f).toLong()
+                    )
+                    spawnSpark()
+                }
+                if (pushElapsed >= braceTime) {
+                    val t = ((pushElapsed - braceTime) / pushDuration).coerceIn(0f, 1f)
+                    val ease = t * t * (3f - 2f * t)
+                    x = lerp(pushStartX, pushEndX, ease)
+                    y = lerp(pushStartY, pushEndY, ease)
+                    gaitPhase += dt * 11.5f
+                }
+                lookX = damp(lookX, if (targetYaw >= 0f) 0.75f else -0.75f, 9f, dt)
+                lookY = damp(lookY, 0.28f, 8f, dt)
+                if (stateTimer <= 0f) {
+                    jumpVel = 150f * unitScale
+                    altitude = max(altitude, 1f)
+                    squashX = 0.88f
+                    squashY = 1.16f
+                    showEmote("😼", 1.8f)
+                    setState(CatState.SIT, 1.8f)
                 }
             }
             CatState.PLAY_SWAT -> {
@@ -906,6 +987,7 @@ class CatEngine(private val rng: Random = Random(System.currentTimeMillis())) {
         tapBlend = damp(tapBlend, if (state == CatState.TAP_APP) 1f else 0f, 8.5f, dt)
         danceBlend = damp(danceBlend, if (state == CatState.DANCE_MUSIC) 1f else 0f, 8.0f, dt)
         backViewBlend = damp(backViewBlend, if (state == CatState.WATCH_SCREEN) 1f else 0f, 8.5f, dt)
+        pushBlend = damp(pushBlend, if (state == CatState.PUSH_UI) 1f else 0f, 10.0f, dt)
 
         val targetArch = when (state) {
             CatState.STARTLED -> 0.85f

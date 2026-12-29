@@ -153,12 +153,15 @@ class CatCanvasRenderer {
         } else 0f
         val danceBob = if (engine.danceBlend > 0.05f) abs(sin(engine.totalTime * 7.8f)) * 8.5f * engine.danceBlend else 0f
         val danceSway = if (engine.danceBlend > 0.05f) sin(engine.totalTime * 3.9f) * 3.0f * engine.danceBlend else 0f
+        val push = engine.pushBlend
+        val pushShake = if (push > 0.05f) sin(engine.pushPhase * 2.1f) * 1.4f * push else 0f
 
         // Hong & nguc (dang gon, rieng Tho co tu the cuc bong tron thap dac trung!)
         var hipX = CatEngine.lerp(-10.8f * yaw, -4.8f * yaw, sit) * (1f - held)
         if (isBunny) hipX = CatEngine.lerp(-8.2f * yaw, -3.5f * yaw, sit) * (1f - held)
         hipX += zoom * (-facingSign * 3.8f)
         hipX += trip * (-facingSign * 2.6f)
+        hipX += push * (-facingSign * 5.2f) + pushShake * 0.5f
 
         var hipY = CatEngine.lerp(-24.8f - trotBounce, -15.2f, sit)
         if (isBunny) hipY = CatEngine.lerp(-16.5f - trotBounce, -13.5f, sit)
@@ -167,11 +170,13 @@ class CatCanvasRenderer {
         hipY = CatEngine.lerp(hipY, -28.0f, stretch)
         hipY = CatEngine.lerp(hipY, -26.8f, trip)
         hipY = CatEngine.lerp(hipY, -12.5f + sin(engine.totalTime * 5f) * 1.4f, roll)
+        hipY = CatEngine.lerp(hipY, -20.5f, push)
 
         var chestX = CatEngine.lerp(10.2f * yaw, 4.2f * yaw, sit) * (1f - held) + stretch * facingSign * 8.5f
         if (isBunny) chestX = CatEngine.lerp(6.8f * yaw, 3.0f * yaw, sit) * (1f - held) + stretch * facingSign * 6.0f
         chestX += zoom * (facingSign * 4.2f)
         chestX += trip * (facingSign * 5.2f) + danceSway
+        chestX += push * (facingSign * 7.2f) + pushShake
 
         var chestY = CatEngine.lerp(-25.8f - trotBounce * 0.8f, -32.2f, sit) + breathe * 0.45f - danceBob * 0.7f
         if (isBunny) chestY = CatEngine.lerp(-21.0f - trotBounce * 0.9f, -22.5f, sit) + breathe * 0.45f - danceBob * 0.7f
@@ -180,6 +185,7 @@ class CatCanvasRenderer {
         chestY = CatEngine.lerp(chestY, -14.8f, stretch)
         chestY = CatEngine.lerp(chestY, -11.0f, trip)
         chestY = CatEngine.lerp(chestY, -13.8f + cos(engine.totalTime * 5f) * 1.4f, roll)
+        chestY = CatEngine.lerp(chestY, -26.0f + abs(pushShake) * 0.6f, push)
 
         val speciesHipBonus = when (species) {
             CatPrefs.SPECIES_BUNNY -> 3.0f
@@ -368,12 +374,14 @@ class CatCanvasRenderer {
         val rLegLift = if (held > 0.1f) 0f else max(0f, sin(phase + Math.PI.toFloat())) * lift
 
         val lArmRaise = when {
+            engine.pushBlend > 0.15f -> -13.5f + sin(engine.pushPhase * 2.2f) * 2.5f
             engine.tapBlend > 0.1f || engine.swatBlend > 0.1f -> -16f - sin(engine.swatPhase) * 6f
             dance > 0.2f -> -9f + sin(engine.totalTime * 7.8f) * 5.5f
             held > 0.1f -> -14f + sin(engine.totalTime * 6f) * 3f
             else -> sin(phase) * 5.5f * engine.gaitAmp
         }
         val rArmRaise = when {
+            engine.pushBlend > 0.15f -> -13.5f - sin(engine.pushPhase * 2.2f) * 2.5f
             dance > 0.2f -> -9f - sin(engine.totalTime * 7.8f) * 5.5f
             held > 0.1f -> -14f - sin(engine.totalTime * 6f) * 3f
             else -> -sin(phase) * 5.5f * engine.gaitAmp

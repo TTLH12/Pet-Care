@@ -42,6 +42,7 @@ object CatPrefs {
     const val KEY_EMOTES = "show_emotes"
     const val KEY_SCREEN_AWARE = "screen_aware"
     const val KEY_CALM_WHEN_TYPING = "calm_when_typing"
+    const val KEY_REAL_MISCHIEF = "real_mischief"
     const val KEY_PET_COUNT = "pet_count"
     const val KEY_AI_ENABLED = "ai_brain_enabled"
     const val KEY_GEMINI_API_KEY = "gemini_api_key"
@@ -194,6 +195,9 @@ object CatPrefs {
 
     fun isCalmWhenTypingEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_CALM_WHEN_TYPING, false)
     fun setCalmWhenTypingEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_CALM_WHEN_TYPING, v).apply() }
+
+    fun isRealMischiefEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_REAL_MISCHIEF, true)
+    fun setRealMischiefEnabled(context: Context, v: Boolean) { prefs(context).edit().putBoolean(KEY_REAL_MISCHIEF, v).apply() }
 
     fun getPetCount(context: Context): Int = prefs(context).getInt(KEY_PET_COUNT, 1).coerceIn(1, 2)
     fun setPetCount(context: Context, count: Int) { prefs(context).edit().putInt(KEY_PET_COUNT, count.coerceIn(1, 2)).apply() }

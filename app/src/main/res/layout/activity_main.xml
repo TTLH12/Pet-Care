@@ -977,6 +977,15 @@
                 android:textSize="12.5sp" />
 
             <Switch
+                android:id="@+id/swRealMischief"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Phá bĩnh thật trên màn hình (tự kéo/vuốt như video • tránh game, bàn phím &amp; ngân hàng)"
+                android:textColor="#63E6BE"
+                android:textSize="12.5sp" />
+
+            <Switch
                 android:id="@+id/swAutoUpdate"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

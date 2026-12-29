@@ -62,6 +62,7 @@ class MainActivity : Activity() {
     private lateinit var swEmotes: Switch
     private lateinit var swScreenAware: Switch
     private lateinit var swCalmTyping: Switch
+    private lateinit var swRealMischief: Switch
     private lateinit var swAutoUpdate: Switch
     private lateinit var btnCheckUpdate: Button
     private lateinit var btnToggleAi: Button
@@ -151,6 +152,7 @@ class MainActivity : Activity() {
         swEmotes = findViewById(R.id.swEmotes)
         swScreenAware = findViewById(R.id.swScreenAware)
         swCalmTyping = findViewById(R.id.swCalmTyping)
+        swRealMischief = findViewById(R.id.swRealMischief)
         swAutoUpdate = findViewById(R.id.swAutoUpdate)
         btnCheckUpdate = findViewById(R.id.btnCheckUpdate)
         btnToggleAi = findViewById(R.id.btnToggleAi)
@@ -405,6 +407,13 @@ class MainActivity : Activity() {
         swCalmTyping.isChecked = CatPrefs.isCalmWhenTypingEnabled(this)
         swCalmTyping.setOnCheckedChangeListener { _, isChecked ->
             CatPrefs.setCalmWhenTypingEnabled(this, isChecked)
+        }
+        swRealMischief.isChecked = CatPrefs.isRealMischiefEnabled(this)
+        swRealMischief.setOnCheckedChangeListener { _, isChecked ->
+            CatPrefs.setRealMischiefEnabled(this, isChecked)
+            if (isChecked) {
+                Toast.makeText(this, "Đã bật Phá bĩnh thật! Nhớ bật lại Trợ năng nếu hệ thống yêu cầu quyền cử chỉ.", Toast.LENGTH_LONG).show()
+            }
         }
         swAutoUpdate.isChecked = CatPrefs.isAutoUpdateEnabled(this)
         swAutoUpdate.setOnCheckedChangeListener { _, isChecked -> CatPrefs.setAutoUpdateEnabled(this, isChecked) }

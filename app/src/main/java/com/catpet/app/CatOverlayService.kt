@@ -67,6 +67,7 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
     private var socialInitiator = 0 // 0 = none, 1 = pet1 -> pet2, 2 = pet2 -> pet1
     private var socialStartedMs = 0L
     private var lastAiCommentMs = 0L
+    private var nextMischiefMs = 0L
 
     private var overlayView: OverlayCatView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
@@ -191,6 +192,12 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
         engine.emotesEnabled = CatPrefs.isEmotesEnabled(this)
         engine.speedMultiplier = CatPrefs.getSpeed(this)
         engine.yarnEnabled = false
+        engine.onPushGestureTrigger = { sx, sy, ex, ey, durMs ->
+            PlatformStore.onDispatchMischiefGesture?.invoke(sx, sy, ex, ey, durMs)
+        }
+        engine2.onPushGestureTrigger = { sx, sy, ex, ey, durMs ->
+            PlatformStore.onDispatchMischiefGesture?.invoke(sx, sy, ex, ey, durMs)
+        }
         PlatformStore.sharedEngine = engine
         PlatformStore.sharedRenderer = renderer
         syncPetCount()
@@ -461,6 +468,42 @@ class CatOverlayService : Service(), SensorEventListener, Choreographer.FrameCal
             engine.y = engine.y.coerceAtMost(engine.worldH - engine.marginBottom)
         }
         engine.step(dt)
+
+        // Huong A: Thu cung tu chay toi day / vuot man hinh that bang Accessibility dispatchGesture (co tu dong tranh app ngan hang, game & ban phim!)
+        if (CatPrefs.isRealMischiefEnabled(this) &&
+            PlatformStore.serviceConnected &&
+            PlatformStore.activeAppSafeForAi &&
+            !imeOpen &&
+            PlatformStore.currentAppContext != AppContextMode.GAME &&
+            PlatformStore.activeAppPackage != packageName
+        ) {
+            if (nextMischiefMs == 0L) {
+                nextMischiefMs = nowUp + peekRng.nextLong(14_000L, 26_000L)
+            }
+            if (nowUp >= nextMischiefMs && socialInitiator == 0 && !PlatformStore.isDispatchingGesture) {
+                val chosen = if (petCount >= 2 && peekRng.nextBoolean()) engine2 else engine
+                val free = chosen.state in listOf(CatState.IDLE_STAND, CatState.SIT, CatState.WALK)
+                if (free) {
+                    val targets = PlatformStore.mischiefTargets
+                    val target = if (targets.isNotEmpty()) {
+                        targets[peekRng.nextInt(targets.size)]
+                    } else {
+                        // Fallback vuot nhe giua man hinh
+                        val cx = chosen.worldW * (0.36f + peekRng.nextFloat() * 0.28f)
+                        val cy = chosen.worldH * (0.42f + peekRng.nextFloat() * 0.16f)
+                        val dy = (chosen.worldH * 0.14f).coerceIn(180f, 300f)
+                        val dir = if (peekRng.nextBoolean()) -1f else 1f
+                        MischiefTarget(cx, cy, cx, cy + dy * dir, "scroll")
+                    }
+                    chosen.startApproachMischief(target)
+                    nextMischiefMs = nowUp + peekRng.nextLong(24_000L, 52_000L)
+                } else {
+                    nextMischiefMs = nowUp + 8_000L
+                }
+            }
+        } else {
+            nextMischiefMs = nowUp + 12_000L
+        }
         if (petCount >= 2) {
             engine2.isMusicPlaying = engine.isMusicPlaying
             engine2.platforms = engine.platforms
